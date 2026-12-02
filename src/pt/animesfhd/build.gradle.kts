@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "AnimesFHD"
-    versionCode = 5
+    versionCode = 6
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

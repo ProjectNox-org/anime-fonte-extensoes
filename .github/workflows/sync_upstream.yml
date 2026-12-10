@@ -34,6 +34,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: write
+      actions: read
     env:
       GH_TOKEN: ${{ secrets.BOT_PAT }}
       PYTHONDONTWRITEBYTECODE: "1"
@@ -153,10 +154,18 @@ jobs:
           done
 
       - name: Trigger next check (24/7 cloud pulse)
-        if: success() && steps.guard.conclusion == 'success' && steps.guard.outputs.should_run_sync == 'true'
+        if: always() && !cancelled() && steps.guard.conclusion == 'success'
         continue-on-error: true
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           TRIGGER_SOURCE: ${{ github.event.inputs.trigger_source || 'manual' }}
           CURRENT_RUN_ID: ${{ github.run_id }}
-        run: python .github/scripts/pulse_guard.py --defer-transient pulse-dispatch --sleep-seconds 900
+          RUN_LIST_TOKEN: ${{ github.token }}
+          SYNC_CONCLUSION: ${{ steps.sync.conclusion }}
+        run: |
+          # Back off after a failed sync instead of breaking the 24/7 chain.
+          PULSE_SLEEP=300
+          if [ "$SYNC_CONCLUSION" != "success" ]; then
+            PULSE_SLEEP=900
+          fi
+          python .github/scripts/pulse_guard.py --defer-transient pulse-dispatch --sleep-seconds "$PULSE_SLEEP"

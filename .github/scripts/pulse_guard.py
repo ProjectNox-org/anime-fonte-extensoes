@@ -21,6 +21,7 @@ Coordinates the 5-minute recursive pulse and the 15-minute watchdog cron:
 
 import argparse
 from dataclasses import dataclass
+from datetime import datetime
 import json
 import os
 import random
@@ -29,6 +30,9 @@ import subprocess
 import sys
 import time
 from typing import List, Optional, Tuple
+
+# Runs stuck longer than this are ignored so a single hung run cannot kill the chain.
+STALE_ACTIVE_SECONDS = 6000
 
 
 @dataclass
@@ -160,7 +164,7 @@ def get_active_runs(
     cmd = [
         "gh", "run", "list",
         "--workflow", workflow_file,
-        "--json", "databaseId,status",
+        "--json", "databaseId,status,createdAt",
         "-L", "25",
     ]
     if repo:
@@ -172,13 +176,37 @@ def get_active_runs(
 
     for attempt in range(1, max_retries + 1):
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            list_env = os.environ.copy()
+            list_env["GH_TOKEN"] = os.environ.get("RUN_LIST_TOKEN") or list_env.get("GH_TOKEN", "")
+            res = subprocess.run(cmd, capture_output=True, text=True, check=False, env=list_env)
             if res.returncode == 0:
                 data = json.loads(res.stdout or "[]")
                 active = []
                 for run in data:
                     run_id = str(run.get("databaseId"))
                     status = str(run.get("status", "")).lower()
+                    # Successor-only: runs created before this one cannot continue the chain.
+                    try:
+                        if 0 < int(run_id) <= int(current_run_id):
+                            continue
+                    except (TypeError, ValueError):
+                        pass
+                    created_at = str(run.get("createdAt", ""))
+                    if created_at and status in {
+                        "queued", "in_progress", "waiting", "requested", "pending"
+                    }:
+                        try:
+                            age = time.time() - datetime.fromisoformat(
+                                created_at.replace("Z", "+00:00")
+                            ).timestamp()
+                            if age > STALE_ACTIVE_SECONDS:
+                                print(
+                                    f"[Pulse Guard] IGNORED_STALE_ACTIVE run={run_id} age={int(age)}s",
+                                    file=sys.stderr,
+                                )
+                                continue
+                        except ValueError:
+                            pass
                     if run_id != str(current_run_id) and status in {
                         "queued", "in_progress", "waiting", "requested", "pending"
                     }:
@@ -387,9 +415,9 @@ def cmd_pulse_dispatch(args: argparse.Namespace) -> int:
     watchdog_restart = is_watchdog
     backoff = [0, 0, 0] if args.no_backoff else [2, 4, 6]
 
-    # heartbeat and watchdog (when restarted) require scheduling the next pulse.
-    # manual runs are one-off and do not schedule subsequent pulses.
-    next_pulse_required = (pulse_mode in {"heartbeat", "watchdog"})
+    # heartbeat, watchdog and manual runs all schedule the next pulse: a manual
+    # recovery run must revive the chain instead of ending it.
+    next_pulse_required = (pulse_mode in {"heartbeat", "watchdog", "manual"})
 
     if not next_pulse_required:
         check_result = get_active_runs(
@@ -468,17 +496,22 @@ def cmd_pulse_dispatch(args: argparse.Namespace) -> int:
             other_active_runs="UNKNOWN",
             next_pulse_required=True,
             trigger_attempt="NONE",
-            trigger_result="DEFERRED_TO_WATCHDOG" if can_defer else "SKIPPED_ACTIVE_STATE_UNKNOWN",
+            trigger_result="DISPATCH_WITH_UNKNOWN_STATE" if can_defer else "SKIPPED_ACTIVE_STATE_UNKNOWN",
             watchdog_restart=watchdog_restart,
             watchdog_already_alive=False,
             watchdog_active_state_unknown=True if is_watchdog else None,
         )
 
         if can_defer:
-            set_github_output("dispatch_result", "DEFERRED_TO_WATCHDOG")
-            print("[Pulse Guard] Active run check transient failure deferred to 15-minute watchdog cron. Exiting clean.", file=sys.stderr)
-            return 0
-        return 1
+            # Fail-open: the concurrency group serializes duplicate pulses; a silent
+            # exit without a successor is worse than a redundant queued run.
+            print("[Pulse Guard] Active run state unknown (transient); dispatching successor anyway.", file=sys.stderr)
+            check_result = ActiveRunsResult(
+                status="OK", runs=[], attempts=check_result.attempts,
+                error=None, error_type=None, retry_after=None,
+            )
+        else:
+            return 1
 
     if check_result.runs:
         print(f"[Pulse Guard] Pre-dispatch check detected active runs: {check_result.runs}. Skipping next pulse.")
@@ -591,11 +624,8 @@ def cmd_pulse_dispatch(args: argparse.Namespace) -> int:
         watchdog_already_alive=False,
     )
 
-    if can_defer:
-        set_github_output("dispatch_result", "DEFERRED_TO_WATCHDOG")
-        print("[Pulse Guard] Dispatch failure deferred to 15-minute watchdog cron. Exiting clean.", file=sys.stderr)
-        return 0
-
+    # Never exit 0 without a successor: silent green runs are what killed the chain.
+    print("[Pulse Guard] No successor dispatched; failing the run so the stall is visible.", file=sys.stderr)
     set_github_output("dispatch_result", "FAILED")
     return 1
 

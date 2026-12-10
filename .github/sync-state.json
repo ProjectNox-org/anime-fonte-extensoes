@@ -1,9 +1,9 @@
 {
-  "upstream_sha": "a1bd8ba0cf51d1e4d9f7fdf95e62f008991fd5e1",
-  "last_validated_upstream_sha": "a1bd8ba0cf51d1e4d9f7fdf95e62f008991fd5e1",
+  "upstream_sha": "4f777d9943cd4c00963ded4587511dc264224a86",
+  "last_validated_upstream_sha": "4f777d9943cd4c00963ded4587511dc264224a86",
   "upstream_branch": "master",
-  "synced_at": "2026-12-10T10:35:43.378382+00:00",
-  "base_sha": "cd2f2eddfc13c422aa4fee81373614eecbcdf111",
+  "synced_at": "2026-12-10T10:52:52.777452+00:00",
+  "base_sha": "a1bd8ba0cf51d1e4d9f7fdf95e62f008991fd5e1",
   "sync_status": "VALIDATED",
   "blocked_candidate": null,
   "publication_block": null,

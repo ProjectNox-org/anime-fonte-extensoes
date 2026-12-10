@@ -6,14 +6,14 @@ plugins {
 
 yuzono {
     name = "Cimaleek"
-    versionCode = 18
+    versionCode = 19
     contentWarning = ContentWarning.SAFE
     libVersion = "14"
 
     source {
         name = "سيما ليك"
         lang = "ar"
-        baseUrl = "https://m.cimaleek.to"
+        baseUrl = "https://m.cimaleek.pw"
     }
 }
 

@@ -6,13 +6,13 @@ plugins {
 
 yuzono {
     name = "Hackstore"
-    versionCode = 53
+    versionCode = 54
     contentWarning = ContentWarning.SAFE
     libVersion = "14"
 
     source {
         lang = "es"
-        baseUrl = "https://www.hackstore.fo"
+        baseUrl = "https://hackstore.is"
     }
 }
 

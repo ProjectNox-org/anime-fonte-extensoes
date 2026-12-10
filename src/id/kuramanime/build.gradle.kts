@@ -6,13 +6,13 @@ plugins {
 
 yuzono {
     name = "Kuramanime"
-    versionCode = 35
+    versionCode = 36
     contentWarning = ContentWarning.SAFE
     libVersion = "14"
 
     source {
         lang = "id"
-        baseUrl = "https://v8.kuramanime.tel"
+        baseUrl = "https://v20.kuramanime.ing"
     }
 }
 

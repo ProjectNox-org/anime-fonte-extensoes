@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "LaMovie"
-    versionCode = 11
+    versionCode = 12
     contentWarning = ContentWarning.SAFE
     libVersion = "14"
     theme = "dopeflix"
@@ -14,7 +14,7 @@ yuzono {
     source {
         lang = "es"
         id = 5419283741928374105L
-        baseUrl = "https://la.movie"
+        baseUrl = "https://lamovie.org"
     }
 }
 

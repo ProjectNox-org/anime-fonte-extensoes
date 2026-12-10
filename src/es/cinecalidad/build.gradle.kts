@@ -6,13 +6,13 @@ plugins {
 
 yuzono {
     name = "CineCalidad"
-    versionCode = 49
+    versionCode = 50
     contentWarning = ContentWarning.SAFE
     libVersion = "14"
 
     source {
         lang = "es"
-        baseUrl = "https://www.cinecalidad.ec"
+        baseUrl = "https://www.cinecalidad.am"
     }
 }
 

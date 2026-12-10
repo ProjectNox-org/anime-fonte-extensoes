@@ -14,6 +14,23 @@ class SitePage<T>(val props: T)
 class BrowseProps(val titles: List<SiteTitle> = emptyList())
 
 @Serializable
+class HomeProps(val sliders: List<SiteSlider> = emptyList())
+
+@Serializable
+class SiteSlider(val name: String, val titles: List<SiteTitle> = emptyList())
+
+@Serializable
+class PreviewTitle(
+    val id: Int,
+    val name: String,
+    val type: String,
+    val plot: String? = null,
+    val status: String? = null,
+    val genres: List<SiteGenre> = emptyList(),
+    val images: List<SiteImage> = emptyList(),
+)
+
+@Serializable
 class TitleProps(val title: SiteTitle, val loadedSeason: SiteSeason? = null)
 
 @Serializable
@@ -68,6 +85,9 @@ const val BROWSE_PAGE_SIZE = 60
 internal fun pageData(document: Document): String = document.selectFirst("script#su-page-data")!!.data()
 
 fun browseTitles(document: Document): List<SiteTitle> = pageData(document).parseAs<SitePage<BrowseProps>>().props.titles
+
+// The public home page carries the "trending" and "latest" rows; the /browse pages are login-only.
+fun homeSliderTitles(document: Document, slider: String): List<SiteTitle> = pageData(document).parseAs<SitePage<HomeProps>>().props.sliders.firstOrNull { it.name == slider }?.titles.orEmpty()
 
 fun titlePage(document: Document): TitleProps = pageData(document).parseAs<SitePage<TitleProps>>().props
 

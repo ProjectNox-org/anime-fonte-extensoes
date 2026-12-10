@@ -48,7 +48,31 @@ class RedeToons :
     private val siteUrl get() = baseUrl.removeSuffix("/br")
     private val localeUrl get() = "$siteUrl/br"
 
+    // The configured domain may redirect (redetoons.app -> redetoons.cv). Resolve the origin the site really
+    // serves once, so POSTs (login, play token renewal) reach it directly instead of losing their body on a 301.
+    @Volatile
+    private var resolvedOrigin: String? = null
+
+    // The site answers the login page to guests everywhere under /br (catalogue, details, episodes, search),
+    // so a saved account is signed in once per session and reused by every suspend entry point.
+    @Volatile
+    private var signedIn = false
+
+    private suspend fun ensureSession(): Boolean {
+        if (signedIn) return true
+        return login().also { signedIn = it }
+    }
+
+    private suspend fun siteOrigin(): String {
+        resolvedOrigin?.let { return it }
+        val finalUrl = runCatching { client.get(localeUrl, headers).use { it.request.url } }.getOrNull() ?: return siteUrl
+        val port = if ((finalUrl.scheme == "http" && finalUrl.port == 80) || (finalUrl.scheme == "https" && finalUrl.port == 443)) "" else ":${finalUrl.port}"
+        return "${finalUrl.scheme}://${finalUrl.host}$port".also { resolvedOrigin = it }
+    }
+
+    // Cloudflare answers 403 to OkHttp's default user agent; a browser one is accepted.
     override fun headersBuilder() = super.headersBuilder()
+        .set("User-Agent", USER_AGENT)
         .set("Referer", "$baseUrl/")
 
     // The site answers JSON on the API paths when asked for it.
@@ -66,9 +90,11 @@ class RedeToons :
         .addQueryParameter("page", page.toString())
         .build()
 
+    // The /browse pages are login-only; the public home page carries the same "trending"/"latest" rows.
     private suspend fun browsePage(slider: String, page: Int, categories: Set<ContentCategory>): AnimesPage {
-        val titles = browseTitles(client.get(browseUrl(slider, page), headers).asJsoup())
-        return AnimesPage(titles.filterBy(categories).map { it.toSAnime() }, hasNextBrowsePage(titles.size))
+        if (page > 1) return AnimesPage(emptyList(), false)
+        val titles = homeSliderTitles(client.get(localeUrl, headers).asJsoup(), slider)
+        return AnimesPage(titles.filterBy(categories).map { it.toSAnime() }, false)
     }
 
     // ============================== Search ==============================
@@ -84,8 +110,17 @@ class RedeToons :
     override suspend fun getSearchAnime(page: Int, query: String, filters: AnimeFilterList): AnimesPage {
         val allowed = allowedCategories(filters)
         if (query.isBlank()) return browsePage("latest", page, allowed)
+        ensureSession()
 
-        val result = client.get(searchUrl(page, query), jsonHeaders).parseAs<SearchPage>()
+        var response = client.get(searchUrl(page, query), jsonHeaders, ensureSuccess = false)
+        // Search now needs a session: sign in once with the saved account and ask again.
+        if (response.code == 401) {
+            response.close()
+            signedIn = false
+            if (!ensureSession()) return AnimesPage(emptyList(), false)
+            response = client.get(searchUrl(page, query), jsonHeaders)
+        }
+        val result = response.use { it.parseAs<SearchPage>() }
         return AnimesPage(result.results.filterBy(allowed).map { it.toSAnime() }, result.hasNext)
     }
 
@@ -98,12 +133,35 @@ class RedeToons :
 
     override fun animeDetailsParse(response: Response): SAnime = titlePage(response.asJsoup()).title.toSAnimeDetails()
 
+    // The title page is login-only; the public preview API has plot, genres, status and images.
+    override suspend fun getAnimeDetails(anime: SAnime): SAnime {
+        val ref = animeRef(anime.url)
+        if (ref != null) {
+            runCatching {
+                client.get("$siteUrl/api/titles/preview/${ref.id}", jsonHeaders).parseAs<PreviewTitle>()
+            }.getOrNull()?.let { return it.toSAnimeDetails(ref.type ?: it.type) }
+        }
+        ensureSession()
+        return super.getAnimeDetails(anime)
+    }
+
     private fun titleUrl(anime: SAnime): String = "$localeUrl/titles/${animeRef(anime.url)!!.id}"
 
     // ============================== Episodes ==============================
     override suspend fun getEpisodeList(anime: SAnime): List<SEpisode> {
+        ensureSession()
         val ref = animeRef(anime.url)!!
-        val first = titlePage(client.get("$localeUrl/titles/${ref.id}", headers).asJsoup())
+        val first = runCatching { titlePage(client.get("$localeUrl/titles/${ref.id}", headers).asJsoup()) }
+            .getOrElse {
+                // Episodes are behind the login wall: one row so the tap reaches the friendly message.
+                return listOf(
+                    SEpisode.create().apply {
+                        url = "login"
+                        name = "Faça login pela WebView para ver os episódios"
+                        episode_number = 0F
+                    },
+                )
+            }
         val loaded = first.loadedSeason
         // The title page carries only one season's episodes; the others come from their own page.
         val others = first.title.seasons.filter { it.number != loaded?.number && it.episodesCount > 0 }
@@ -134,12 +192,12 @@ class RedeToons :
     // Watching needs a session: log in with the account saved in the settings, open the watch page for its
     // player url, then ask the site's play API for the signed MP4. No session or no video is an empty list.
     override suspend fun getHosterList(episode: SEpisode): List<Hoster> {
-        val ref = episodeRef(episode.url) ?: return emptyList()
+        val ref = episodeRef(episode.url) ?: throw Exception(LOGIN_MESSAGE)
         val episodeId = if (ref.type == "movie") null else episodeIdOf(ref) ?: return emptyList()
         val path = watchPath(ref, episodeId)
 
         repeat(2) { attempt ->
-            val token = watchEmbed(path)?.let(::playToken) ?: return emptyList()
+            val token = watchEmbed(path)?.let { playToken(siteUrl, it) } ?: throw Exception(LOGIN_MESSAGE)
             val play = playResponse(token)
             if (play != null) {
                 val videos = playSources(play).map {
@@ -148,7 +206,7 @@ class RedeToons :
                 return listOf(Hoster(hosterName = "RedeToons", videoList = videos))
             }
             // 401: the session ended; sign in again once and retry.
-            if (attempt == 0 && !login()) return emptyList()
+            if (attempt == 0 && !ensureSession()) return emptyList()
         }
         return emptyList()
     }
@@ -176,7 +234,8 @@ class RedeToons :
         var token = firstToken
         var renewed = false
         while (true) {
-            val url = "$siteUrl/api/play".toHttpUrl().newBuilder().addPathSegment(token).build()
+            val origin = siteOrigin()
+            val url = "$origin/api/play".toHttpUrl().newBuilder().addPathSegment(token).build()
             val response = client.get(url, jsonHeaders, FRESH, ensureSuccess = false)
             when {
                 response.isSuccessful -> return response.parseAs<PlayResponse>()
@@ -188,7 +247,7 @@ class RedeToons :
                 response.code == 403 && !renewed -> {
                     response.close()
                     renewed = true
-                    token = client.post("$siteUrl/api/play/renovar", jsonHeaders, RenewRequest(token).toJsonRequestBody())
+                    token = client.post("$origin/api/play/renovar", jsonHeaders, RenewRequest(token).toJsonRequestBody())
                         .parseAs<RenewResponse>().p
                 }
                 else -> {
@@ -201,25 +260,26 @@ class RedeToons :
 
     // False when there is no account saved, the login page is not the expected one, or the site refused the account.
     private suspend fun login(): Boolean {
-        if (!isSecureUrl(siteUrl)) return false
+        val origin = siteOrigin()
+        if (!isSecureUrl(origin)) return false
         val user = preferences.getString(PREF_USER_KEY, "").orEmpty().trim()
         val password = preferences.getString(PREF_PASS_KEY, "").orEmpty()
         if (user.isEmpty() || password.isEmpty()) return false
 
-        val version = inertiaVersion(client.get("$siteUrl/login", headers, FRESH).asJsoup()) ?: return false
+        val version = inertiaVersion(client.get("$origin/login", headers, FRESH).asJsoup()) ?: return false
         val loginHeaders = headersBuilder()
             .set("Accept", "text/html, application/xhtml+xml")
             .set("X-Requested-With", "XMLHttpRequest")
             .set("X-Inertia", "true")
             .set("X-Inertia-Version", version)
-            .set("Origin", siteUrl)
-            .set("Referer", "$siteUrl/login")
+            .set("Origin", origin)
+            .set("Referer", "$origin/login")
             .build()
         // The first login attempt needs no captcha: the site only asks for one after failures.
         // It answers 409 (an Inertia redirect) when the sign-in works, so the status is not the check.
-        client.post("$siteUrl/login", loginHeaders, LoginForm(user, password, remember = false, recaptchaToken = "").toJsonRequestBody(), ensureSuccess = false).close()
+        client.post("$origin/login", loginHeaders, LoginForm(user, password, remember = false, recaptchaToken = "").toJsonRequestBody(), ensureSuccess = false).close()
 
-        return isLoggedIn(client.get(localeUrl, headers, FRESH).asJsoup())
+        return isLoggedIn(client.get("$origin/br", headers, FRESH).asJsoup())
     }
 
     // ============================== Mapping ==============================
@@ -227,6 +287,19 @@ class RedeToons :
         url = "$type/$id"
         title = name
         thumbnail_url = posterUrl(siteUrl, this@toSAnime)
+    }
+
+    private fun PreviewTitle.toSAnimeDetails(type: String) = SAnime.create().apply {
+        url = "$type/$id"
+        title = name
+        thumbnail_url = images.firstOrNull { it.type == "poster" }?.url?.let { if (it.startsWith("http")) it else siteUrl + it }
+        description = plot
+        genre = genres.joinToString { it.name }
+        status = when {
+            type == "movie" -> SAnime.COMPLETED
+            this@toSAnimeDetails.status.equals("Ended", true) || this@toSAnimeDetails.status.equals("Canceled", true) -> SAnime.COMPLETED
+            else -> SAnime.ONGOING
+        }
     }
 
     private fun SiteTitle.toSAnimeDetails() = toSAnime().apply {
@@ -361,6 +434,8 @@ class RedeToons :
     private fun getDomainPrefSummary(): String = preferences.getString(PREF_DOMAIN_KEY, PREF_DOMAIN_DEFAULT)?.ifBlank { PREF_DOMAIN_DEFAULT } ?: PREF_DOMAIN_DEFAULT
 
     companion object {
+        private const val LOGIN_MESSAGE = "Para assistir aos episódios da RedeToons, faça login na sua conta através da WebView da extensão."
+        private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
         private const val PREF_USER_KEY = "username"
         private const val PREF_PASS_KEY = "password"
         private val FRESH = CacheControl.FORCE_NETWORK

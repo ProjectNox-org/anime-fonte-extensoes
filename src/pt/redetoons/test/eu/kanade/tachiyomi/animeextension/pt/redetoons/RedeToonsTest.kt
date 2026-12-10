@@ -9,10 +9,10 @@ class RedeToonsTest {
 
     @Test
     fun testDefaultDomainPreferenceConstants() {
-        assertEquals("https://redetoons.li", PREF_DOMAIN_DEFAULT)
-        assertEquals("https://redetoons.li", DEFAULT_BASE_URL)
+        assertEquals("https://redetoons.app", PREF_DOMAIN_DEFAULT)
+        assertEquals("https://redetoons.app", DEFAULT_BASE_URL)
         assertEquals("preferred_domain", PREF_DOMAIN_KEY)
-        assertEquals("Domínio atual (requer reinicialização da app)", PREF_DOMAIN_TITLE)
+        assertEquals("Domínio atual", PREF_DOMAIN_TITLE)
     }
 
     @Test
@@ -49,9 +49,9 @@ class RedeToonsTest {
         assertEquals("https://redetoons.my", toBaseUrl("https://redetoons.my/browse?source=app#main"))
 
         // Blank and null fallback to default
-        assertEquals("https://redetoons.li", toBaseUrl(null))
-        assertEquals("https://redetoons.li", toBaseUrl(""))
-        assertEquals("https://redetoons.li", toBaseUrl("   "))
+        assertEquals("https://redetoons.app", toBaseUrl(null))
+        assertEquals("https://redetoons.app", toBaseUrl(""))
+        assertEquals("https://redetoons.app", toBaseUrl("   "))
     }
 
     @Test
@@ -85,27 +85,31 @@ class RedeToonsTest {
 
     @Test
     fun testResolveBaseUrlFallsBackFromRetiredDomains() {
-        assertEquals("https://redetoons.li", resolveBaseUrl(null))
-        assertEquals("https://redetoons.li", resolveBaseUrl("  "))
-        assertEquals("https://redetoons.li", resolveBaseUrl("https://redetoons.my/browse"))
-        assertEquals("https://redetoons.li", resolveBaseUrl("redetoons.my"))
-        assertEquals("https://redetoons.li", resolveBaseUrl("https://www.redetoons.my"))
-        assertEquals("https://redetoons.li", resolveBaseUrl("https://redetoons.gay/browse"))
+        assertEquals("https://redetoons.app", resolveBaseUrl(null))
+        assertEquals("https://redetoons.app", resolveBaseUrl("  "))
+        assertEquals("https://redetoons.app", resolveBaseUrl("https://redetoons.my/browse"))
+        assertEquals("https://redetoons.app", resolveBaseUrl("redetoons.my"))
+        assertEquals("https://redetoons.app", resolveBaseUrl("https://www.redetoons.my"))
+        assertEquals("https://redetoons.app", resolveBaseUrl("https://redetoons.gay/browse"))
+        assertEquals("https://redetoons.app", resolveBaseUrl("https://redetoons.li/browse"))
+        assertEquals("https://redetoons.app", resolveBaseUrl("https://www.redetoons.li"))
+        assertEquals("https://redetoons.app", resolveBaseUrl("redetoons.network"))
     }
 
     // Every domain the extension ever used is dead or someone else's by now: the account must not follow a stored one.
     @Test
     fun everyDomainTheExtensionUsedBeforeFallsBackToTheDefault() {
-        for (host in listOf("redetoons.my", "redetoons.gay", "redetoons.win", "redetoonstv.win", "redetoons.icu", "redetoons.bond", "redetoons.beer")) {
-            assertEquals(host, "https://redetoons.li", resolveBaseUrl("https://$host"))
-            assertEquals(host, "https://redetoons.li", resolveBaseUrl("www.$host/browse"))
-            assertEquals(host, "https://redetoons.li", resolveBaseUrl("https://sub.$host"))
+        for (host in listOf("redetoons.my", "redetoons.gay", "redetoons.win", "redetoonstv.win", "redetoons.icu", "redetoons.bond", "redetoons.beer", "redetoons.li", "redetoons.network")) {
+            assertEquals(host, "https://redetoons.app", resolveBaseUrl("https://$host"))
+            assertEquals(host, "https://redetoons.app", resolveBaseUrl("www.$host/browse"))
+            assertEquals(host, "https://redetoons.app", resolveBaseUrl("https://sub.$host"))
         }
     }
 
     @Test
     fun testResolveBaseUrlKeepsADomainTheUserChose() {
-        assertEquals("https://redetoons.li", resolveBaseUrl("https://redetoons.li/browse"))
+        assertEquals("https://redetoons.cv", resolveBaseUrl("https://redetoons.cv/browse"))
+        assertEquals("https://redetoons.app", resolveBaseUrl("https://redetoons.app/browse"))
         assertEquals("https://proxy.example.com/sub", resolveBaseUrl("https://proxy.example.com/sub/browse"))
         assertEquals("https://mirror.example.org", resolveBaseUrl("https://mirror.example.org"))
     }

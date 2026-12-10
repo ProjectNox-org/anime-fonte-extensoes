@@ -12,7 +12,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Playback of redetoons.li (project-nox-requests#128): log in, open /br/watch/... for its embedUrl, then
+ * Playback (project-nox-requests#128): log in, open /br/watch/... for its embedUrl, then
  * GET /api/play/{p} for the signed MP4. Fixtures are real responses (2026-11-21) with tokens, e-mail and
  * names replaced by fake values.
  */
@@ -75,9 +75,9 @@ class PlaybackTest {
 
     @Test
     fun theTokenToAskForTheVideoIsTheEmbedUrlPParameter() {
-        assertEquals("FAKE-P-TOKEN-tv-0123456789abcdefghijklmnop", playToken(watchEmbedUrl(doc(watchTv))!!))
-        assertEquals("FAKE-P-TOKEN-movie-0123456789abcdefghij", playToken(watchEmbedUrl(doc(watchMovie))!!))
-        assertNull(playToken("/br/iframe/_su.html?tid=1"))
+        assertEquals("FAKE-P-TOKEN-tv-0123456789abcdefghijklmnop", playToken("https://redetoons.app", watchEmbedUrl(doc(watchTv))!!))
+        assertEquals("FAKE-P-TOKEN-movie-0123456789abcdefghij", playToken("https://redetoons.app", watchEmbedUrl(doc(watchMovie))!!))
+        assertNull(playToken("https://redetoons.app", "/br/iframe/_su.html?tid=1"))
     }
 
     @Test

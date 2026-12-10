@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.nodes.Document
 
-// Watching needs a session on redetoons.li: log in, open /br/watch/... for its embedUrl, then ask /api/play/{p} for the MP4.
+// Watching needs a session: log in, open /br/watch/... for its embedUrl, then ask /api/play/{p} for the MP4.
 @Serializable
 class LoginForm(
     val username: String,
@@ -60,7 +60,7 @@ fun watchEmbedUrl(document: Document): String? = runCatching {
     data.parseAs<SitePage<WatchProps>>().props.embedUrl
 }.getOrNull()
 
-fun playToken(embedUrl: String): String? = "https://redetoons.li".toHttpUrl().resolve(embedUrl)?.queryParameter("p")
+fun playToken(siteUrl: String, embedUrl: String): String? = siteUrl.toHttpUrl().resolve(embedUrl)?.queryParameter("p")
 
 fun playSources(response: PlayResponse): List<PlaySource> = response.sources.ifEmpty { listOf(PlaySource(src = response.src)) }
 

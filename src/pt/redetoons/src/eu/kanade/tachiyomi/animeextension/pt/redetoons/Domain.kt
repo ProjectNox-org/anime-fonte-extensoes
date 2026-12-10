@@ -3,9 +3,9 @@ package eu.kanade.tachiyomi.animeextension.pt.redetoons
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 const val PREF_DOMAIN_KEY = "preferred_domain"
-const val PREF_DOMAIN_TITLE = "Domínio atual (requer reinicialização da app)"
-const val PREF_DOMAIN_DEFAULT = "https://redetoons.li"
-const val DEFAULT_BASE_URL = "https://redetoons.li"
+const val PREF_DOMAIN_TITLE = "Domínio atual"
+const val PREF_DOMAIN_DEFAULT = "https://redetoons.app"
+const val DEFAULT_BASE_URL = "https://redetoons.app"
 
 fun toBaseUrl(raw: String?): String {
     if (raw.isNullOrBlank()) return DEFAULT_BASE_URL
@@ -50,10 +50,13 @@ fun normalizeInputUrl(raw: String): String {
     return parsed.newBuilder().build().toString().trimEnd('/')
 }
 
-// redetoons.my (the old default) and redetoons.gay now redirect to or stand for the current site.
 // Every domain the extension has used before, with their subdomains: they are dead or someone else's now,
-// and a stored one must not receive the account.
-private val retiredHosts = setOf("redetoons.my", "redetoons.gay", "redetoons.win", "redetoonstv.win", "redetoons.icu", "redetoons.bond", "redetoons.beer")
+// and a stored one must not receive the account. redetoons.cv is the current redirect target, so it is not
+// retired: the app follows redetoons.app -> redetoons.cv on its own.
+private val retiredHosts = setOf(
+    "redetoons.my", "redetoons.gay", "redetoons.win", "redetoonstv.win", "redetoons.icu",
+    "redetoons.bond", "redetoons.beer", "redetoons.li", "redetoons.network",
+)
 
 // The stored domain the source should use: a blank preference or a retired domain falls back to the default.
 fun resolveBaseUrl(stored: String?): String {

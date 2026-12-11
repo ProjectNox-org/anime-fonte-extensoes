@@ -6,9 +6,9 @@ plugins {
 
 yuzono {
     name = "PelisPlusPh"
-    versionCode = 95
+    versionCode = 96
     contentWarning = ContentWarning.SAFE
-    libVersion = "14"
+    libVersion = "16"
     theme = "pelisplus"
 
     source {

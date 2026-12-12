@@ -6,9 +6,9 @@ plugins {
 
 yuzono {
     name = "Google Drive"
-    versionCode = 24
+    versionCode = 25
     contentWarning = ContentWarning.SAFE
-    libVersion = "14"
+    libVersion = "16"
 
     source {
         lang = "all"

@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "Gotaku"
-    versionCode = 21
+    versionCode = 22
     contentWarning = ContentWarning.MIXED
     libVersion = "16"
 

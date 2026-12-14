@@ -60,12 +60,13 @@ jobs:
         id: check_upstream
         env:
           IS_DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
+          FORCE_SYNC: ${{ github.event.inputs.force || 'false' }}
         run: |
           git config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"
           git fetch origin
           git fetch https://github.com/yuzono/anime-extensions.git master:refs/remotes/upstream/master
 
-          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+          if [ "$FORCE_SYNC" = "true" ]; then
             echo "Forced sync via input. Proceeding with sync."
             echo "has_changes=true" >> "$GITHUB_OUTPUT"
             exit 0

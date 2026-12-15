@@ -9,7 +9,6 @@ import androidx.preference.PreferenceScreen
 import eu.kanade.tachiyomi.animeextension.pt.redecanais.detailsproxy.DetailsProxy
 import eu.kanade.tachiyomi.animeextension.pt.redecanais.htmlproxy.HtmlProxy
 import eu.kanade.tachiyomi.animeextension.pt.redecanais.htmlproxy.ImageProxy
-import eu.kanade.tachiyomi.animeextension.pt.redecanais.htmlproxy.SearchMapCache
 import eu.kanade.tachiyomi.animeextension.pt.redecanais.htmlproxy.toRedeCanaisHost
 import eu.kanade.tachiyomi.animeextension.pt.redecanais.lib.StreamContext
 import eu.kanade.tachiyomi.animeextension.pt.redecanais.lib.StreamProxy
@@ -30,13 +29,16 @@ import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.util.asJsoup
 import keiyoushi.annotation.Source
 import keiyoushi.utils.getPreferencesLazy
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.Response
+import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -58,9 +60,6 @@ abstract class RedeCanais :
     private val webViewUserAgent: String by lazy { WebSettings.getDefaultUserAgent(context) }
     private val baseHost by lazy { baseUrl.toHttpUrl().host }
 
-    @Volatile
-    private var searchEntriesCache: List<SearchEntry>? = null
-    private val searchEntriesMutex = Mutex()
     private val playerApiSniffer by lazy { PlayerApiSniffer(baseUrl, ::browserUserAgent) }
     private val videoProxy by lazy { StreamProxy(network.client) }
     private val preferences: SharedPreferences by getPreferencesLazy()
@@ -71,7 +70,7 @@ abstract class RedeCanais :
             .addInterceptor(VideoListBootstrapInterceptor())
             .addInterceptor(DetailsProxy(baseUrl, ::browserUserAgent))
             .addInterceptor(HtmlProxy(baseUrl, ::browserUserAgent))
-            .addInterceptor(ImageProxy(baseUrl))
+            .addInterceptor(ImageProxy(baseUrl, ::browserUserAgent))
             .addInterceptor(SearchThumbProxy(baseUrl, ::browserUserAgent))
             .build()
     }
@@ -97,42 +96,85 @@ abstract class RedeCanais :
     // =============================== Search ===============================
 
     override suspend fun getSearchAnime(page: Int, query: String, filters: AnimeFilterList): AnimesPage {
-        val normalizedQuery = query.normalizeForSearch()
-        if (normalizedQuery.isEmpty()) return AnimesPage(emptyList(), false)
+        if (query.isBlank()) return AnimesPage(emptyList(), false)
+        val parsed = network.client.newCall(searchAnimeRequest(page, query, filters))
+            .awaitSuccess()
+            .use { response -> searchAnimeParse(response) }
+        return AnimesPage(enrichSearchThumbnails(parsed.animes), parsed.hasNextPage)
+    }
 
-        val entries = searchEntries()
-            .filter { entry ->
-                when (normalizedQuery) {
-                    "mapa completo" -> entry.origin == "final_mapa.txt"
-                    "mapa filmes completo" -> entry.origin == "final_mapafilmes.txt"
-                    else -> entry.normalizedTitle.contains(normalizedQuery)
+    private suspend fun enrichSearchThumbnails(animes: List<SAnime>): List<SAnime> = coroutineScope {
+        animes.map { anime ->
+            async {
+                val directThumb = try {
+                    network.client.newCall(animeDetailsRequest(anime))
+                        .awaitSuccess()
+                        .use { response ->
+                            val document = response.asJsoup()
+                            document.selectFirst("meta[property=og:image]")?.attr("content")?.takeIf { it.isNotBlank() }
+                                ?: document.selectFirst(
+                                    "div.pm-category-description img, div[itemprop=description] img, " +
+                                        "img[src*='/backdrops-rc/'], img[src*='/capas-rc/']",
+                                )?.let { it.absUrl("src").ifEmpty { it.attr("src") } }
+                        }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
                 }
+                if (!directThumb.isNullOrBlank()) {
+                    anime.thumbnail_url = directThumb.toRedeCanaisHost(baseHost)
+                }
+                anime
             }
-
-        val fromIndex = (page - 1) * SEARCH_PAGE_SIZE
-        if (fromIndex >= entries.size) return AnimesPage(emptyList(), false)
-
-        val pageEntries = entries.drop(fromIndex).take(SEARCH_PAGE_SIZE)
-        return AnimesPage(
-            pageEntries.map { entry ->
-                SAnime.create().apply {
-                    title = entry.title
-                    thumbnail_url = searchThumbUrl(entry.url)
-                    setUrlWithoutDomain(entry.url)
-                }
-            },
-            fromIndex + SEARCH_PAGE_SIZE < entries.size,
-        )
+        }.awaitAll()
     }
 
     override fun searchAnimeRequest(page: Int, query: String, filters: AnimeFilterList): Request {
         val url = "$baseUrl/search.php".toHttpUrl().newBuilder()
-            .addQueryParameter("keywords", query)
+            .addQueryParameter("format", "json")
+            .addQueryParameter("keywords", query.trim())
+            .addQueryParameter("page", page.toString())
             .build()
-        return GET(url, headers)
+        val searchHeaders = headers.newBuilder()
+            .set("Accept", "application/json, text/plain, */*")
+            .build()
+        return GET(url, searchHeaders)
     }
 
-    override fun searchAnimeParse(response: Response): AnimesPage = parseListing(response)
+    override fun searchAnimeParse(response: Response): AnimesPage = parseSearchJson(response)
+
+    private fun parseSearchJson(response: Response): AnimesPage {
+        val json = JSONObject(response.body.string())
+        val html = json.optString("html")
+        if (html.isBlank()) return AnimesPage(emptyList(), false)
+
+        val document = Jsoup.parseBodyFragment(html, baseUrl)
+        val seenUrls = linkedSetOf<String>()
+        val animes = document.select("div").mapNotNull { row ->
+            val title = row.selectFirst("span")?.text()?.trim().orEmpty()
+            val anchor = row.selectFirst("a[href]") ?: return@mapNotNull null
+            val href = anchor.absUrl("href").ifEmpty { anchor.attr("href") }
+                .takeIf { it.isNotEmpty() }
+                ?.toRedeCanaisHost(baseHost)
+                ?: return@mapNotNull null
+            if (title.isEmpty() || !seenUrls.add(href)) return@mapNotNull null
+            SAnime.create().apply {
+                this.title = title
+                thumbnail_url = searchThumbUrl(href)
+                setUrlWithoutDomain(href)
+            }
+        }
+        val currentPage = json.optInt("page", 1)
+        val pagination = Jsoup.parseBodyFragment(json.optString("pagination"), baseUrl)
+        val hasNext = pagination.select("a[href]").any { link ->
+            val targetPage = PAGE_QUERY_REGEX.find(link.attr("href"))
+                ?.groupValues?.getOrNull(1)
+                ?.toIntOrNull()
+            targetPage != null && targetPage > currentPage
+        }
+        return AnimesPage(animes, hasNext)
+    }
 
     // =========================== Anime Details ============================
 
@@ -143,7 +185,11 @@ abstract class RedeCanais :
         title = document.selectFirst("meta[property=og:title]")?.attr("content")
             ?: document.selectFirst("h1")?.text()
             ?: document.title()
-        thumbnail_url = document.selectFirst("meta[property=og:image]")?.attr("abs:content")?.toRedeCanaisHost(baseHost)
+        thumbnail_url = (
+            document.selectFirst("meta[property=og:image]")?.attr("abs:content")
+                ?: document.selectFirst("div.pm-category-description img, div[itemprop=description] img")
+                    ?.attr("abs:src")
+            )?.toRedeCanaisHost(baseHost)
         description = document.selectFirst("meta[name=description]")?.attr("content")
         setUrlWithoutDomain(document.location())
         initialized = true
@@ -432,22 +478,6 @@ abstract class RedeCanais :
         return AnimesPage(listingItems.mapNotNull { it.toSAnime() }, document.hasNextPage())
     }
 
-    private suspend fun searchEntries(): List<SearchEntry> = searchEntriesCache ?: searchEntriesMutex.withLock {
-        searchEntriesCache ?: run {
-            if (!SearchMapCache.isReady()) {
-                client.newCall(GET("$baseUrl/search.php", headers))
-                    .awaitSuccess()
-                    .use { }
-            }
-
-            SearchMapCache.snapshot()
-                .flatMap { (file, text) -> parseSearchMap(text, file) }
-                .distinctBy { it.url }
-                .sortedBy { it.normalizedTitle }
-                .also { if (SearchMapCache.isReady()) searchEntriesCache = it }
-        }
-    }
-
     private fun Element.toSAnime(): SAnime? {
         val anchor = selectFirst(".caption h3 a[href]") ?: selectFirst(".pm-video-thumb > a[href]")
         val href = anchor?.absUrl("href")?.takeIf { it.isNotEmpty() }?.toRedeCanaisHost(baseHost) ?: return null
@@ -475,27 +505,6 @@ abstract class RedeCanais :
         .addQueryParameter(SearchThumbProxy.SEARCH_THUMB_URL_PARAM, detailsUrl)
         .build()
         .toString()
-
-    private fun parseSearchMap(text: String, origin: String): List<SearchEntry> = text.lineSequence()
-        .mapNotNull { line ->
-            val match = SEARCH_LINE_REGEX.find(line) ?: return@mapNotNull null
-            val title = Jsoup.parseBodyFragment(
-                match.groupValues[1]
-                    .replace(BOLD_TAG_REGEX, "")
-                    .replace(TRAILING_DASH_REGEX, "")
-                    .trim(),
-            ).text()
-            val url = match.groupValues[2].trim().toRedeCanaisHost(baseHost)
-            if (title.isEmpty() || url.isEmpty()) return@mapNotNull null
-
-            SearchEntry(
-                title = title,
-                normalizedTitle = title.normalizeForSearch(),
-                url = url,
-                origin = origin,
-            )
-        }
-        .toList()
 
     private fun String.normalizeForSearch(): String {
         val normalized = Normalizer.normalize(lowercase(), Normalizer.Form.NFD)
@@ -547,15 +556,7 @@ abstract class RedeCanais :
         val url: String,
     )
 
-    private data class SearchEntry(
-        val title: String,
-        val normalizedTitle: String,
-        val url: String,
-        val origin: String,
-    )
-
     companion object {
-        private const val SEARCH_PAGE_SIZE = 40
         private const val DUBBED_AUDIO = "Dublado"
         private const val SUBBED_AUDIO = "Legendado"
         private const val PREFERRED_AUDIO_KEY = "preferred_audio"
@@ -563,7 +564,7 @@ abstract class RedeCanais :
         private const val PREFERRED_AUDIO_DEFAULT = SUBBED_AUDIO
         private const val PREF_DOMAIN_KEY = "preferred_domain"
         private const val PREF_DOMAIN_TITLE = "Domínio atual (requer reinicialização da app)"
-        private const val PREF_DOMAIN_DEFAULT = "https://redecanais.plus"
+        private const val PREF_DOMAIN_DEFAULT = "https://redecanaisby.cfd"
         private const val PLAYER_HTML_PEEK_BYTES = 2L * 1024L * 1024L
         private const val DUBBED_AUDIO_PARAM = "rc_dublado"
         private const val SUBBED_AUDIO_PARAM = "rc_legendado"
@@ -571,9 +572,7 @@ abstract class RedeCanais :
         private const val ACCEPT_LANGUAGE = "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7"
         private const val DESCRIPTION_SELECTOR = "div[itemprop=description], div.pm-category-description"
 
-        private val SEARCH_LINE_REGEX = Regex("^(.*?)<a href=\"(.*?)\"", RegexOption.IGNORE_CASE)
-        private val BOLD_TAG_REGEX = Regex("""</?b[^>]*>""", RegexOption.IGNORE_CASE)
-        private val TRAILING_DASH_REGEX = Regex("""-\s*$""")
+        private val PAGE_QUERY_REGEX = Regex("""[?&]page=(\d+)""")
         private val COMBINING_MARKS_REGEX = Regex("""\p{Mn}+""")
         private val WHITESPACE_REGEX = Regex("""\s+""")
         private val EPISODE_AUDIO_REGEX = Regex("""Dublado|Legendado""", RegexOption.IGNORE_CASE)

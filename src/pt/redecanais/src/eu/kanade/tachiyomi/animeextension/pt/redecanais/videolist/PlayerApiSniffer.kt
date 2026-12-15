@@ -13,6 +13,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import eu.kanade.tachiyomi.animeextension.pt.redecanais.destroyHeadless
+import eu.kanade.tachiyomi.animeextension.pt.redecanais.htmlproxy.isRedeCanaisHost
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import uy.kohesive.injekt.injectLazy
@@ -197,7 +198,7 @@ class PlayerApiSniffer(
         val actualUrl = this?.toHttpUrlOrNull() ?: return false
         val expectedUrl = expected?.toHttpUrlOrNull() ?: return false
         val sameHost = actualUrl.host == expectedUrl.host ||
-            (actualUrl.host.startsWith("redecanais.") && expectedUrl.host.startsWith("redecanais."))
+            (actualUrl.host.isRedeCanaisHost() && expectedUrl.host.isRedeCanaisHost())
         return sameHost &&
             actualUrl.encodedPath.equals(expectedUrl.encodedPath, ignoreCase = true) &&
             actualUrl.queryParameter("vid") == expectedUrl.queryParameter("vid")
@@ -223,8 +224,9 @@ class PlayerApiSniffer(
     private fun String.isMediaUrl(): Boolean {
         val lower = lowercase()
         if (MEDIA_IGNORE_MARKERS.any(lower::contains)) return false
-        if (MEDIA_MARKERS.none(lower::contains)) return false
         val url = toHttpUrlOrNull() ?: return false
+        val path = url.encodedPath.lowercase()
+        if (MEDIA_MARKERS.none(path::endsWith)) return false
         return url.scheme == "http" || url.scheme == "https"
     }
 

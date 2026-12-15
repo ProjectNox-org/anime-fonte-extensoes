@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.animeextension.pt.redecanais.lib
 
 import android.util.Log
 import fi.iki.elonen.NanoHTTPD
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.io.FilterInputStream
 import java.io.IOException
@@ -89,7 +90,8 @@ internal class StreamServer(
         } catch (_: java.io.EOFException) {
             ByteArray(0)
         }
-        val isMp4 = context.url.contains(".mp4", ignoreCase = true) || prefix.hasMp4Magic()
+        val mediaPath = context.url.toHttpUrlOrNull()?.encodedPath.orEmpty().lowercase()
+        val isMp4 = mediaPath.endsWith(".mp4") || prefix.hasMp4Magic()
         val mimeType = upstreamContentType.toProxyMimeType(isMp4)
         Log.d(TAG, "STREAM_PROXY_MIME=$mimeType")
 

@@ -27,7 +27,9 @@
 
   function capture() {
     var meta = document.querySelector('meta[property="og:image"], meta[itemprop="thumbnailUrl"]');
-    var image = meta || document.querySelector('.thumbnail .pm-video-thumb img, ul.pm-ul-browse-videos .pm-video-thumb img');
+    var image = meta || document.querySelector(
+      'div.pm-category-description img, div[itemprop="description"] img, .thumbnail .pm-video-thumb img, ul.pm-ul-browse-videos .pm-video-thumb img'
+    );
     var url = image ? (
       image.getAttribute("content") ||
       image.getAttribute("data-echo") ||

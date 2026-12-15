@@ -102,7 +102,8 @@
   function imageUrl(value) {
     try {
       var url = new URL(value, document.baseURI);
-      if (!/^redecanais\./i.test(url.host)) return "";
+      var host = url.host.toLowerCase().replace(/^www\./, "");
+      if (!/^redecanais(?:by)?\./.test(host)) return "";
 
       url.protocol = location.protocol;
       url.host = location.host;
@@ -119,7 +120,7 @@
     Array.prototype.slice.call(
       document.querySelectorAll("ul.pm-ul-browse-videos > li .pm-video-thumb img, ul.pm-ul-browse-videos > li img")
     ).forEach(function(image) {
-      var value = image.getAttribute("data-echo") || image.currentSrc || image.src;
+      var value = image.getAttribute("data-echo") || image.getAttribute("data-src") || image.currentSrc || image.src;
       if (!value) return;
 
       var url = imageUrl(value);

@@ -10,6 +10,7 @@
     "VIDEO_URL_POST_BASE64_S0tfU0VfRlVERVVfT1RBUklPX1ZBX1BST0NVUkFSX0VNX09VVFJPX0xVR0FS"
   ];
   var triedApis = {};
+  var triedSourceUrls = {};
   var preloadAttempts = 0;
   var preloadPending = false;
   var staticScanned = false;
@@ -144,6 +145,37 @@
     });
   }
 
+  function resolveSourceUrl() {
+    var scripts = document.scripts || [];
+    for (var i = 0; i < scripts.length; i++) {
+      if (scripts[i].src) continue;
+      var text = scripts[i].text || scripts[i].textContent || "";
+      var match = /(?:const|let|var)\s+SOURCE_URL\s*=\s*["']([^"']+)["']/.exec(text);
+      if (!match) continue;
+      var sourceUrl = absoluteHttp(match[1]);
+      if (!sourceUrl || triedSourceUrls[sourceUrl]) return false;
+      triedSourceUrls[sourceUrl] = true;
+      try {
+        window.PlayerApiSniffer.reportApi(sourceUrl);
+      } catch (error) {
+      }
+      fetch(sourceUrl, {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Accept": "application/json" }
+      }).then(function(response) {
+        return response && response.ok ? response.json() : null;
+      }).then(function(data) {
+        if (!data || data.ok === false) return;
+        pass(data.src || data.url || data.video_url || "");
+      }).catch(function() {
+      });
+      return true;
+    }
+    return false;
+  }
+
   function scanStaticScripts() {
     var scripts = document.scripts || [];
     for (var i = 0; i < scripts.length; i++) {
@@ -198,6 +230,7 @@
   function tick() {
     if (window.__rcStaticResolverDone || window.__rcStaticResolverActiveToken !== runToken) return;
     if (readMarkers()) return;
+    if (resolveSourceUrl()) return;
     var preloaderAvailable = typeof window.rcPreloadPlayer === "function";
     runPreloader();
     if (!preloaderAvailable && !staticScanned) {

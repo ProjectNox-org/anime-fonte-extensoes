@@ -139,8 +139,8 @@ class PobreflixPlayerExtractor(private val client: OkHttpClient) {
     fun extractFromPlenoFluWithResult(plenoUrl: String, headers: Headers, baseLabel: String): VideoResult {
         val t0 = System.currentTimeMillis()
         val plenoHeaders = headers.newBuilder()
-            .set("Referer", "https://www.pobreflix.irish/")
-            .set("Origin", "https://www.pobreflix.irish")
+            .set("Referer", "https://www.pobreflix.cool/")
+            .set("Origin", "https://www.pobreflix.cool")
             .build()
 
         val response = runCatching {
@@ -158,6 +158,7 @@ class PobreflixPlayerExtractor(private val client: OkHttpClient) {
 
         val html = response.body.string()
         val doc = org.jsoup.Jsoup.parse(html, plenoUrl)
+        val playerToken = extractPlayerToken(html)
 
         val apiHeaders = headers.newBuilder()
             .set("Referer", plenoUrl)
@@ -172,10 +173,13 @@ class PobreflixPlayerExtractor(private val client: OkHttpClient) {
         if (isTvShow) {
             val directEpisodeId = REGEX_DIRECT_EPISODE_ID.find(html)?.groupValues?.get(1)
             if (!directEpisodeId.isNullOrBlank()) {
-                val formBody = FormBody.Builder()
+                val formBuilder = FormBody.Builder()
                     .add("action", "getOptions")
                     .add("contentid", directEpisodeId)
-                    .build()
+                if (!playerToken.isNullOrBlank()) {
+                    formBuilder.add("player_token", playerToken)
+                }
+                val formBody = formBuilder.build()
 
                 val optResp = runCatching {
                     client.newCall(POST("https://plenoflu.com/api", apiHeaders, formBody)).execute()
@@ -259,7 +263,7 @@ class PobreflixPlayerExtractor(private val client: OkHttpClient) {
         val resolvedTargets = runBlocking(Dispatchers.IO) {
             playerOptions.map { opt ->
                 async {
-                    val videoUrl = fetchOptionVideoUrl(opt, apiHeaders)
+                    val videoUrl = fetchOptionVideoUrl(opt, apiHeaders, playerToken)
                     val host = detectHost(videoUrl, baseLabel)
                     ResolvedTarget(opt, videoUrl, host)
                 }
@@ -390,14 +394,16 @@ class PobreflixPlayerExtractor(private val client: OkHttpClient) {
         isBrowserVerificationHtml(body)
     }.getOrDefault(false)
 
-    private fun fetchOptionVideoUrl(opt: PlayerOption, apiHeaders: Headers): String {
+    private fun fetchOptionVideoUrl(opt: PlayerOption, apiHeaders: Headers, playerToken: String?): String {
         return runCatching {
-            val formBody = FormBody.Builder()
+            val formBuilder = FormBody.Builder()
                 .add("action", "getPlayer")
                 .add("video_id", opt.id)
-                .build()
+            if (!playerToken.isNullOrBlank()) {
+                formBuilder.add("player_token", playerToken)
+            }
 
-            val resJson = client.newCall(POST("https://plenoflu.com/api", apiHeaders, formBody))
+            val resJson = client.newCall(POST("https://plenoflu.com/api", apiHeaders, formBuilder.build()))
                 .execute().body.string()
 
             val encodedUrl = REGEX_VIDEO_URL.find(resJson)?.groupValues?.get(1)?.trim()
@@ -668,6 +674,15 @@ class PobreflixPlayerExtractor(private val client: OkHttpClient) {
             return match?.groupValues?.get(1) ?: "HD"
         }
 
+        fun extractPlayerToken(html: String): String? = REGEX_TVSHOW_TOKEN.find(html)?.groupValues?.get(1)
+            ?: REGEX_PLAYER_TOKEN.find(html)?.groupValues?.get(1)
+
+        private val REGEX_TVSHOW_TOKEN by lazy {
+            Regex("""TVSHOW_TOKEN\s*=\s*'([^']+)'""")
+        }
+        private val REGEX_PLAYER_TOKEN by lazy {
+            Regex("""player_token\s*:\s*['"]([^'"]+)['"]""")
+        }
         private val REGEX_DIRECT_EPISODE_ID by lazy {
             Regex("""DIRECT_EPISODE_ID\s*=\s*(\d+)""")
         }

@@ -55,21 +55,17 @@ abstract class PobreflixIrish :
 
     private val catalogPosterCache = ConcurrentHashMap<String, String>()
 
-    private val dateFormatter by lazy {
-        SimpleDateFormat("MMM. d, yyyy", Locale.US)
-    }
-
     // ============================== Popular ===============================
     override fun popularAnimeRequest(page: Int): Request {
         val url = if (page == 1) {
-            "$baseUrl/trending/"
+            "$baseUrl/"
         } else {
             "$baseUrl/series/page/${page - 1}/"
         }
         return GET(url, headers)
     }
 
-    override fun popularAnimeSelector() = "#archive-content article.item, .items article.item, article.item.movies, article.item.tvshows, article.item"
+    override fun popularAnimeSelector() = "section.mrow-ranked article.mcard, #archive-content article.item"
 
     override fun popularAnimeFromElement(element: Element): SAnime = SAnime.create().apply {
         val a = element.selectFirst("a[href*='/series/'], a[href*='/filmes/']")
@@ -96,16 +92,17 @@ abstract class PobreflixIrish :
 
     override fun popularAnimeParse(response: Response): AnimesPage {
         val doc = response.asJsoup()
-        val animes = doc.select(popularAnimeSelector())
+        val selector = if (doc.selectFirst("#archive-content") != null) {
+            "#archive-content article.item"
+        } else {
+            "section.mrow-ranked article.mcard"
+        }
+        val animes = doc.select(selector)
             .map(::popularAnimeFromElement)
             .distinctBy { it.url }
 
-        val isTrendingPage = response.request.url.encodedPath.contains("trending")
-        val hasNextPage = if (isTrendingPage) {
-            true
-        } else {
+        val hasNextPage = response.request.url.encodedPath == "/" ||
             doc.selectFirst(popularAnimeNextPageSelector()) != null
-        }
 
         return AnimesPage(animes, hasNextPage)
     }
@@ -170,7 +167,12 @@ abstract class PobreflixIrish :
         val animes = runBlocking(Dispatchers.IO) {
             distinctEpisodes.map { (epHref, serieName, element) ->
                 async {
-                    resolveCanonicalSeries(epHref, serieName, element)
+                    resolveCanonicalSeries(
+                        epHref,
+                        serieName,
+                        element,
+                        element.selectFirst("img")?.let(::getImageUrl),
+                    )
                 }
             }.awaitAll().filterNotNull()
         }
@@ -181,7 +183,12 @@ abstract class PobreflixIrish :
         return AnimesPage(animes, hasNextPage)
     }
 
-    private fun resolveCanonicalSeries(epHref: String, fallbackTitle: String, cardElement: Element): SAnime? {
+    private fun resolveCanonicalSeries(
+        epHref: String,
+        fallbackTitle: String,
+        cardElement: Element,
+        cardPoster: String? = null,
+    ): SAnime? {
         return runCatching {
             // Priority 1: explicit /series/ link in card
             val cardSeriesHref = cardElement.selectFirst("a[href*='/series/']")?.attr("abs:href")
@@ -225,6 +232,7 @@ abstract class PobreflixIrish :
             val cachedPoster = catalogPosterCache[canonUrl]
                 ?: catalogPosterCache[canonTitle]
                 ?: catalogPosterCache[fallbackTitle]
+                ?: cardPoster
 
             val poster = if (!cachedPoster.isNullOrBlank()) {
                 cachedPoster
@@ -301,15 +309,16 @@ abstract class PobreflixIrish :
         return GET(url, headers)
     }
 
-    override fun searchAnimeSelector() = "div.result-item, #archive-content article.item, .items article.item, article.item.movies, article.item.tvshows, article.item"
+    override fun searchAnimeSelector() = "div.result-item, #archive-content article.item, .items article.item, article.item.movies, article.item.tvshows, article.item, article.mcard"
 
     override fun searchAnimeFromElement(element: Element): SAnime = SAnime.create().apply {
-        val a = element.selectFirst("div.details div.title a, a[href*='/series/'], a[href*='/filmes/'], a")!!
+        val a = element.selectFirst("div.details div.title a, div.data h3 a, a.mcard-link, a[href*='/series/'], a[href*='/filmes/'], a")!!
         val href = a.attr("abs:href")
         setUrlWithoutDomain(href)
 
         val img = element.selectFirst("img")
-        title = cleanTitle(a.text().ifBlank { img?.attr("alt").orEmpty() })
+        val titleText = element.selectFirst("div.details div.title a, div.data h3 a, h3.mcard-title")?.text()?.trim().orEmpty()
+        title = cleanTitle(titleText.ifBlank { a.text().trim() }.ifBlank { img?.attr("alt").orEmpty() })
         thumbnail_url = img?.let(::getImageUrl)
     }
 
@@ -370,7 +379,7 @@ abstract class PobreflixIrish :
 
                 val rawName = a.text().trim()
                 val numerando = ep.selectFirst("div.numerando")?.text()?.trim()
-                val epNum = numerando?.substringAfter("-")?.trim()?.toIntOrNull()
+                val epNum = numerando?.let { Regex("""(?:\d+\s*-\s*|E)(\d+)""", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1)?.toIntOrNull() }
                     ?: Regex("""(?:episodio-|ep-|x)(\d+)""").find(epUrl)?.groupValues?.get(1)?.toIntOrNull()
                     ?: 1
 
@@ -525,12 +534,15 @@ abstract class PobreflixIrish :
 
     private fun cleanTitle(title: String): String = title
         .removePrefix("Assistir ")
+        .removeSuffix(" Online Grátis")
         .removeSuffix(" Online")
         .removeSuffix(" Dublado")
         .trim()
 
     private fun parseDate(dateStr: String): Long = runCatching {
-        dateFormatter.parse(dateStr)?.time ?: 0L
+        listOf("dd/MM/yyyy", "MMM. d, yyyy")
+            .firstNotNullOfOrNull { SimpleDateFormat(it, Locale.US).parse(dateStr)?.time }
+            ?: 0L
     }.getOrDefault(0L)
 
     companion object {

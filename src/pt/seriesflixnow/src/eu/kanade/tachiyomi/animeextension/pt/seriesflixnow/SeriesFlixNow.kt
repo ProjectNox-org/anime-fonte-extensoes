@@ -78,21 +78,21 @@ abstract class SeriesFlixNow : ParsedAnimeHttpSource() {
 
     override fun animeDetailsParse(document: Document) = SAnime.create().apply {
         setUrlWithoutDomain(document.location())
-        title = document.selectFirst(".filme-meta h1")?.text()?.substringBefore(" – Assistir")
-            ?: document.selectFirst("h1")?.text().orEmpty()
+        title = SeriesFlixParser.title(document)
         thumbnail_url = document.selectFirst("img.filme-poster, .filme-hero img, .poster")?.attr("abs:src")
-        genre = document.select(".filme-meta .info-item a").eachText().joinToString()
+        genre = SeriesFlixParser.genres(document)
 
+        val statusText = document.selectFirst(".info-box p:contains(Status), .filme-informacoes li:contains(Status)")?.text()
         status = when {
-            document.selectFirst(".info-box p:contains(Status)")?.text()?.contains("Finalizada", true) == true -> SAnime.COMPLETED
-            document.selectFirst(".info-box p:contains(Status)")?.text()?.contains("Em exibição", true) == true -> SAnime.ONGOING
+            statusText?.contains("Finalizada", true) == true -> SAnime.COMPLETED
+            statusText?.contains("Em exibição", true) == true -> SAnime.ONGOING
             else -> SAnime.UNKNOWN
         }
 
         author = document.selectFirst(".info-box .info-item:contains(Criador) + ul li span")?.text()
             ?: document.selectFirst(".info-box p:contains(Criador)")?.text()?.substringAfter(":")?.trim()
 
-        val synopsis = document.selectFirst(".sinopse, .descricao, .filme-description, [itemprop=description]")?.text()?.trim()
+        val synopsis = SeriesFlixParser.synopsis(document)
         val structuredDesc = runCatching {
             val jsonLd = document.selectFirst("script[type=application/ld+json]:containsData(TVSeries)")?.data().orEmpty()
             Regex("\"description\"\\s*:\\s*\"([^\"]+)\"").find(jsonLd)?.groupValues?.get(1)?.trim()?.ifBlank { null }
@@ -177,7 +177,7 @@ abstract class SeriesFlixNow : ParsedAnimeHttpSource() {
             if (!url.startsWith("http")) return@forEach
             val parent = button.closest(".canal-opcoes")?.id().orEmpty()
             val isDublado = parent.contains("dublado", true) || button.text().contains("dublado", true) || button.text().contains("canal 1", true)
-            val label = if (isDublado) "SeriesFlixNow - Dublado" else "SeriesFlixNow - Legendado"
+            val label = if (isDublado) "SeriesFlix - Dublado" else "SeriesFlix - Legendado"
             Log.d(DEBUG_TAG, "player=$label url=$url")
             val videos = runCatching {
                 playerExtractor.videosFromUrl(url, headers, label)
@@ -244,4 +244,29 @@ abstract class SeriesFlixNow : ParsedAnimeHttpSource() {
     private companion object {
         const val DEBUG_TAG = "SERIESFLIX_VIDEO_DEBUG"
     }
+}
+
+internal object SeriesFlixParser {
+    fun title(document: Document): String = document.selectFirst(".filme-meta h1")?.text()?.trim()?.let { heading ->
+        Regex("^Assistir\\s+(.+?)\\s+Online\\b", RegexOption.IGNORE_CASE)
+            .find(heading)?.groupValues?.get(1)
+            ?: heading.substringBefore(" – Assistir").trim()
+    } ?: document.selectFirst("h1")?.text().orEmpty()
+
+    fun genres(document: Document): String = document.select(".filme-meta .info-item a, .filme-meta a[href*='/genero/']").eachText().joinToString()
+
+    fun synopsis(document: Document): String? = document.selectFirst(
+        ".sinopse, .descricao, .filme-description, [itemprop=description], .filme-informacoes p:contains(Sinopse)",
+    )?.text()?.trim()?.removePrefix("Sinopse:")?.trim()
+
+    fun playerToken(page: String): String? = Regex("TVSHOW_TOKEN\\s*=\\s*['\"]([^'\"]+)['\"]").find(page)?.groupValues?.get(1)
+        ?: Regex("player_token\\s*:\\s*['\"]([^'\"]+)['\"]").find(page)?.groupValues?.get(1)
+
+    fun episodePlayerIds(optionsJson: String): List<String> = Regex("\"ID\"\\s*:\\s*(?:\"([^\"]+)\"|(\\d+))").findAll(optionsJson)
+        .map { it.groupValues[1].ifBlank { it.groupValues[2] } }
+        .toList()
+
+    fun moviePlayerIds(page: String): List<String> = org.jsoup.Jsoup.parse(page).select(".player_select_item[data-id]")
+        .map { it.attr("data-id") }
+        .filter { it.isNotBlank() }
 }

@@ -47,34 +47,35 @@ class SeriesFlixPlayerExtractor(private val client: OkHttpClient) {
         }
 
         val plenoHeaders = headers.newBuilder()
-            .set("Referer", "https://www.seriesflixnet.com/")
-            .set("Origin", "https://www.seriesflixnet.com")
+            .set("Referer", "https://www.seriesflixtube.com/")
+            .set("Origin", "https://www.seriesflixtube.com")
             .build()
         try {
             val page = client.newCall(GET(url, plenoHeaders)).execute().use { it.body.string() }
+            val playerToken = SeriesFlixParser.playerToken(page)
             val contentId = Regex("DIRECT_EPISODE_ID\\s*=\\s*(\\d+)").find(page)?.groupValues?.get(1)
             val playerIds = if (contentId != null) {
-                val options = client.newCall(
-                    POST(
-                        "https://plenoflu.com/api",
-                        plenoHeaders,
-                        FormBody.Builder().add("action", "getOptions").add("contentid", contentId).build(),
-                    ),
-                ).execute().use { it.body.string() }
-                Regex("\"ID\"\\s*:\\s*(\\d+)").findAll(options).map { it.groupValues[1] }.toList()
+                val form = FormBody.Builder()
+                    .add("action", "getOptions")
+                    .add("contentid", contentId)
+                    .apply { playerToken?.let { add("player_token", it) } }
+                    .build()
+                val options = client.newCall(POST("https://plenoflu.com/api", plenoHeaders, form))
+                    .execute().use { it.body.string() }
+                SeriesFlixParser.episodePlayerIds(options)
             } else {
-                Regex("data-id=[\"'](\\d+)[\"']").findAll(page).map { it.groupValues[1] }.toList()
+                SeriesFlixParser.moviePlayerIds(page)
             }
-            Log.d(TAG, "pleno api options=${playerIds.size}")
+            Log.d(TAG, "pleno api options=${playerIds.size} token=${playerToken != null}")
             for (playerId in playerIds) {
                 val videos = runCatching {
-                    val player = client.newCall(
-                        POST(
-                            "https://plenoflu.com/api",
-                            plenoHeaders,
-                            FormBody.Builder().add("action", "getPlayer").add("video_id", playerId).build(),
-                        ),
-                    ).execute().use { it.body.string() }
+                    val form = FormBody.Builder()
+                        .add("action", "getPlayer")
+                        .add("video_id", playerId)
+                        .apply { playerToken?.let { add("player_token", it) } }
+                        .build()
+                    val player = client.newCall(POST("https://plenoflu.com/api", plenoHeaders, form))
+                        .execute().use { it.body.string() }
                     val encoded = Regex("\"video_url\"\\s*:\\s*\"([^\"]+)").find(player)?.groupValues?.get(1)
                         ?: return@runCatching emptyList()
                     val embed = String(Base64.decode(encoded, Base64.DEFAULT))

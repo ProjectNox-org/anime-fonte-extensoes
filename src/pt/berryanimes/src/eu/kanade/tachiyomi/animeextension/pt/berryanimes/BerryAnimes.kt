@@ -21,6 +21,7 @@ import keiyoushi.annotation.Source
 import keiyoushi.utils.extractNextJs
 import keiyoushi.utils.parseAs
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -32,23 +33,26 @@ abstract class BerryAnimes :
     AnimeHttpSource(),
     ConfigurableAnimeSource {
 
-    // Home rails are editorial recommendations, not a chronological update feed.
-    override val supportsLatest = false
+    override val supportsLatest = true
     override val supportsRelatedAnimes = false
     private val account by lazy { BerryAccount(client, headers) }
 
     override fun headersBuilder() = super.headersBuilder().set("Referer", "$baseUrl/pt-br/")
 
-    override fun popularAnimeRequest(page: Int) = GET("$baseUrl/pt-br/discover", headers)
-    override fun popularAnimeParse(response: Response): AnimesPage {
-        val home = response.extractNextJs<Home>() ?: error("Catálogo Berry indisponível")
-        val rail = home.initialRails.firstOrNull { it.title == "Populares no Brasil" }
-            ?: error("A seção Populares no Brasil não está disponível")
+    private fun homeFrom(response: Response): Home = response.extractNextJs<Home>(::isHomePayload)
+        ?: error("Catálogo Berry indisponível")
+
+    private fun homeRail(response: Response, title: String): AnimesPage {
+        val rail = homeFrom(response).rails.firstOrNull { it.title == title }
+            ?: error("A seção $title não está disponível")
         return AnimesPage(rail.items.map(::toAnime), false)
     }
 
-    override fun latestUpdatesRequest(page: Int) = error("O site não fornece uma lista cronológica verificada")
-    override fun latestUpdatesParse(response: Response): AnimesPage = error("Recentes indisponível")
+    override fun popularAnimeRequest(page: Int) = GET("$baseUrl/pt-br/discover", headers)
+    override fun popularAnimeParse(response: Response): AnimesPage = homeRail(response, "Populares no Brasil")
+
+    override fun latestUpdatesRequest(page: Int) = GET("$baseUrl/pt-br/discover", headers)
+    override fun latestUpdatesParse(response: Response): AnimesPage = homeRail(response, "Lançamentos")
 
     override fun searchAnimeRequest(page: Int, query: String, filters: AnimeFilterList) = GET(
         "$baseUrl/api/animes".toHttpUrl().newBuilder()
@@ -322,3 +326,8 @@ abstract class BerryAnimes :
         val value get() = arrayOf("", "SERIES", "MOVIE", "OVA", "SPECIAL")[state]
     }
 }
+
+internal fun isHomePayload(element: JsonElement): Boolean = element is JsonObject && (
+    element["initialRails"] is JsonArray ||
+        ((element["initialPage"] as? JsonObject)?.get("rails") is JsonArray)
+    )

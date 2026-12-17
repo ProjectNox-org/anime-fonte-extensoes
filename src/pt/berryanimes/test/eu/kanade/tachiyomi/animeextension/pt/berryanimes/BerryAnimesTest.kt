@@ -1,15 +1,31 @@
 package eu.kanade.tachiyomi.animeextension.pt.berryanimes
 
+import keiyoushi.utils.extractNextJs
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.BeforeClass
 import org.junit.Test
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.addSingleton
 
 class BerryAnimesTest {
+
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUp() {
+            // keiyoushi.utils.extractNextJs reads its Json from Injekt, absent in a plain JVM.
+            Injekt.addSingleton(Json { ignoreUnknownKeys = true; isLenient = true })
+        }
+    }
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -242,6 +258,50 @@ class BerryAnimesTest {
     }
 
     @Test
+    fun testParseSlugSeasonEpisodeHref() {
+        val s2e25 = EpisodeCard(
+            href = "/pt-br/watch/0063D3994/the-apothecary-diaries-t2-e25",
+            title = "25. Maomao e Maomao",
+            meta = null,
+            hasSubtitles = true,
+        )
+        val s3e1 = EpisodeCard(
+            href = "/pt-br/watch/A08B287E5/the-apothecary-diaries-t3-e1",
+            title = "1. Episódio 1",
+            meta = null,
+            hasSubtitles = true,
+            hasDub = true,
+        )
+
+        val ep2 = BerryAnimesHelper.parseCardInfo(s2e25)
+        assertEquals("T2 25. Maomao e Maomao", ep2.name)
+        assertEquals(25.0f, ep2.episodeNumber, 0.001f)
+        assertEquals("Legendado", ep2.scanlator)
+
+        val ep3 = BerryAnimesHelper.parseCardInfo(s3e1)
+        assertEquals("T3 1. Episódio 1", ep3.name)
+        assertEquals(1.0f, ep3.episodeNumber, 0.001f)
+        assertEquals("Dublado / Legendado", ep3.scanlator)
+    }
+
+    @Test
+    fun testSlugSeasonEpisodeSorting() {
+        val s1e24 = EpisodeCard(href = "/pt-br/watch/token/1-24-episodio-24", title = "24. T1")
+        val s2e25 = EpisodeCard(href = "/pt-br/watch/0063D3994/the-apothecary-diaries-t2-e25", title = "25. T2")
+        val s3e1 = EpisodeCard(href = "/pt-br/watch/A08B287E5/the-apothecary-diaries-t3-e1", title = "1. T3")
+
+        val sorted = listOf(s1e24, s2e25, s3e1).map(BerryAnimesHelper::parseCardInfo).sortedWith(
+            compareByDescending<ParsedEpisodeInfo> {
+                it.name.substringAfter("T").substringBefore(" ").toIntOrNull() ?: 0
+            }.thenByDescending { it.episodeNumber },
+        )
+
+        assertEquals("T3 1. T3", sorted[0].name)
+        assertEquals("T2 25. T2", sorted[1].name)
+        assertEquals("T1 24. T1", sorted[2].name)
+    }
+
+    @Test
     fun testParseSeasonsFromHtmlButtons() {
         val html = """
             <div>
@@ -461,5 +521,165 @@ class BerryAnimesTest {
         } catch (e: IllegalStateException) {
             assertTrue(e.message?.contains("O site não disponibilizou o player") == true)
         }
+    }
+
+    // === HOME RAILS / DISCOVER TESTS (ISSUE #235) ===
+
+    private val discoverRailsJson = """
+        {
+            "initialPage": {
+                "rails": [
+                    {
+                        "title": "Populares no Brasil",
+                        "items": [
+                            {"title": "My Hero Academia: Vigilantes", "detailsHref": "/series/GPVGD9D9D/my-hero-academia-vigilantes", "coverUrl": "/images/cover1.jpg"}
+                        ]
+                    },
+                    {
+                        "title": "Lançamentos",
+                        "items": [
+                            {"title": "Magic Repo Man", "detailsHref": "/series/GVWFCRGO0/magic-repo-man", "coverUrl": "/images/cover2.jpg"}
+                        ]
+                    }
+                ]
+            }
+        }
+    """.trimIndent()
+
+    @Test
+    fun testDeserializeHomeWithInitialPageRails() {
+        val home = json.decodeFromString<Home>(discoverRailsJson)
+        assertNull(home.initialRails)
+        assertEquals(listOf("Populares no Brasil", "Lançamentos"), home.rails.map { it.title })
+        assertEquals("My Hero Academia: Vigilantes", home.rails.first().items.single().title)
+        assertEquals("/series/GPVGD9D9D/my-hero-academia-vigilantes", home.rails.first().items.single().detailsHref)
+    }
+
+    @Test
+    fun testDeserializeLegacyHomeWithInitialRails() {
+        val legacyJson = """
+            {
+                "initialRails": [
+                    {
+                        "title": "Populares no Brasil",
+                        "items": [
+                            {"title": "Legacy Anime", "detailsHref": "/series/LEGACY/legacy-anime", "coverUrl": "/images/legacy.jpg"}
+                        ]
+                    }
+                ]
+            }
+        """.trimIndent()
+        val home = json.decodeFromString<Home>(legacyJson)
+        assertNull(home.initialPage)
+        assertEquals("Legacy Anime", home.rails.single().items.single().title)
+        assertEquals("/series/LEGACY/legacy-anime", home.rails.single().items.single().detailsHref)
+    }
+
+    @Test
+    fun testExtractHomeFromCurrentRscShapeWithExplicitPredicate() {
+        val payload = buildJsonArray {
+            add(1)
+            add("0:$discoverRailsJson\n")
+        }
+        val html = "<html><body><script>self.__next_f.push($payload)</script></body></html>"
+        val doc = Jsoup.parse(html)
+
+        val home = doc.extractNextJs<Home>(::isHomePayload)
+        assertNotNull(home)
+        assertEquals(listOf("Populares no Brasil", "Lançamentos"), home!!.rails.map { it.title })
+        assertEquals("Magic Repo Man", home.rails.last().items.single().title)
+    }
+
+    @Test
+    fun testExtractLegacyHomeFromRscWithExplicitPredicate() {
+        val legacyJson = """{"initialRails":[{"title":"Populares no Brasil","items":[{"title":"Anime X","detailsHref":"/series/X/x","coverUrl":"/c.jpg"}]}]}"""
+        val payload = buildJsonArray {
+            add(1)
+            add("0:$legacyJson\n")
+        }
+        val doc = Jsoup.parse("<html><body><script>self.__next_f.push($payload)</script></body></html>")
+        val home = doc.extractNextJs<Home>(::isHomePayload)
+        assertNotNull(home)
+        assertEquals("Anime X", home!!.rails.single().items.single().title)
+    }
+
+    @Test
+    fun testIsHomePayloadRejectsUnrelatedObjects() {
+        val unrelated = json.parseToJsonElement("""{"player":{"streamUrl":"https://example.com/a.m3u8"}}""")
+        org.junit.Assert.assertFalse(isHomePayload(unrelated))
+        org.junit.Assert.assertFalse(isHomePayload(json.parseToJsonElement("""{"initialPage":{}}""")))
+    }
+
+    @Test
+    fun testDeserializeCatalogForSearch() {
+        val catalogJson = """
+            {
+                "items": [
+                    {"title": "One Piece", "detailsHref": "/series/GYWCQ9827/one-piece", "coverUrl": "/images/onepiece.jpg"},
+                    {"title": "One Piece", "detailsHref": "/series/GYWCQ9827/one-piece", "coverUrl": "/images/onepiece.jpg"}
+                ],
+                "page": 1,
+                "take": 24,
+                "total": 1,
+                "hasMore": true
+            }
+        """.trimIndent()
+        val catalog = json.decodeFromString<Catalog>(catalogJson)
+        assertTrue(catalog.hasMore)
+        assertEquals(2, catalog.items.size)
+        assertEquals("One Piece", catalog.items.first().title)
+        assertEquals("/series/GYWCQ9827/one-piece", catalog.items.first().detailsHref)
+        assertEquals(1, catalog.items.distinctBy { it.detailsHref }.size)
+    }
+
+    @Test
+    fun testDeserializeStructuredDataForDetails() {
+        val ldJson = """
+            {
+                "@context": "https://schema.org",
+                "@graph": [
+                    {
+                        "@type": "TVSeries",
+                        "name": "My Hero Academia: Vigilantes",
+                        "alternateName": "ヴィジランテ",
+                        "description": "Descrição",
+                        "image": "https://berryanimes.com/media/banner.webp",
+                        "genre": ["Action", "Adventure"],
+                        "datePublished": "2025",
+                        "contentRating": "14",
+                        "numberOfSeasons": 2,
+                        "numberOfEpisodes": 26
+                    },
+                    {"@type": "BreadcrumbList"}
+                ]
+            }
+        """.trimIndent()
+        val data = json.decodeFromString<StructuredData>(ldJson)
+        val series = data.graph.first { it.type == "TVSeries" }
+        assertEquals("My Hero Academia: Vigilantes", series.name)
+        assertEquals(listOf("Action", "Adventure"), series.genre)
+        assertEquals(2, series.numberOfSeasons)
+        assertEquals(26, series.numberOfEpisodes)
+        assertEquals("2025", series.datePublished)
+    }
+
+    @Test
+    fun testDeserializeWatchPlayerWithEmbedAndSubtitles() {
+        val watchJson = """
+            {
+                "player": {
+                    "provider": "blogger",
+                    "embed_url": "https://berryanimes.com/embed/abc",
+                    "codex_subtitle_tracks": [{"url": "/subs/pt-BR.vtt", "label": "pt-BR"}]
+                },
+                "ads": {"required": false}
+            }
+        """.trimIndent()
+        val watch = json.decodeFromString<Watch>(watchJson)
+        assertEquals("https://berryanimes.com/embed/abc", watch.player?.embedUrl)
+        assertEquals("berryanimes", watch.player?.streamProviderValue)
+        assertEquals("x-berry-context", watch.player?.streamContextHeader)
+        assertEquals("pt-BR", watch.player?.subtitles?.single()?.label)
+        BerryAnimesHelper.checkPlaybackAuthorization(watch)
     }
 }

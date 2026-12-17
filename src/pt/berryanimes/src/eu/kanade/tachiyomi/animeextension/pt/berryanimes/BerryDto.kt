@@ -10,7 +10,15 @@ internal class Catalog(val items: List<Card>, val hasMore: Boolean)
 internal class Card(val title: String, val detailsHref: String, val coverUrl: String)
 
 @Serializable
-internal class Home(val initialRails: List<Rail>)
+internal class Home(
+    val initialRails: List<Rail>? = null,
+    val initialPage: HomePage? = null,
+) {
+    val rails: List<Rail> get() = initialPage?.rails ?: initialRails.orEmpty()
+}
+
+@Serializable
+internal class HomePage(val rails: List<Rail>)
 
 @Serializable
 internal class Rail(val title: String, val items: List<Card>)

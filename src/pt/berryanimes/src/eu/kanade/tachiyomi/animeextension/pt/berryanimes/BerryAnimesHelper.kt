@@ -21,6 +21,7 @@ internal object BerryAnimesHelper {
         }.ifEmpty { null }
 
         val matchHref = Regex("""/(\d+)-(\d+)-(?:episodio|episode)""", RegexOption.IGNORE_CASE).find(card.href)
+            ?: Regex("""-t(\d+)-e(\d+)""", RegexOption.IGNORE_CASE).find(card.href.substringAfterLast("/"))
             ?: Regex("""(?:^|/)(\d+)-(\d+)""").find(card.href.substringAfterLast("/"))
         val seasonFromHref = matchHref?.groupValues?.get(1)
         val epFromHref = matchHref?.groupValues?.get(2)?.toFloatOrNull()

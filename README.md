@@ -21,7 +21,6 @@
 > Você **não precisa baixar este repositório** — ele guarda apenas o código-fonte usado por desenvolvedores. As extensões prontas para instalar ficam no repositório oficial de distribuição:
 > [**Project Nox · Extensões de Anime**](https://github.com/ProjectNox-org/anime-extensoes) (`anime-extensoes`)
 >
-> Para pedir uma extensão nova ou relatar um problema, use a [Central de Pedidos](https://github.com/ProjectNox-org/project-nox-requests) e acompanhe no [Tracker](https://projectnox-org.github.io/project-nox-tracker/).
 
 ## Sobre o projeto
 
@@ -110,7 +109,6 @@ Para validar e republicar apenas os catálogos sem recompilar APKs, execute o wo
 ## Suporte e solicitações
 
 - **Central de Pedidos ([`project-nox-requests`](https://github.com/ProjectNox-org/project-nox-requests)):** abrir pedidos de novas extensões e relatar falhas em fontes ou players.
-- **Tracker ([Project Nox Tracker](https://projectnox-org.github.io/project-nox-tracker/)):** consultar e acompanhar o status das solicitações.
 - **Issues técnicas ([`issues`](https://github.com/ProjectNox-org/anime-fonte-extensoes/issues)):** dúvidas de desenvolvimento, extractors e compilação neste repositório.
 
 ## Projetos relacionados

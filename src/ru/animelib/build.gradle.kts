@@ -6,9 +6,9 @@ plugins {
 
 yuzono {
     name = "Animelib"
-    versionCode = 29
+    versionCode = 30
     contentWarning = ContentWarning.MIXED
-    libVersion = "14"
+    libVersion = "16"
 
     source {
         lang = "ru"

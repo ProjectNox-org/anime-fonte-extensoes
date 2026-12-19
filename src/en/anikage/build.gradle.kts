@@ -6,9 +6,9 @@ plugins {
 
 yuzono {
     name = "Anikage"
-    versionCode = 15
+    versionCode = 16
     contentWarning = ContentWarning.MIXED
-    libVersion = "14"
+    libVersion = "16"
 
     source {
         lang = "en"

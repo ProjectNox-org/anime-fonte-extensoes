@@ -8,7 +8,7 @@ yuzono {
     name = "FlixLatam"
     versionCode = 37
     contentWarning = ContentWarning.SAFE
-    libVersion = "14"
+    libVersion = "16"
     theme = "dooplay"
 
     source {

@@ -1,11 +1,129 @@
 {
-  "upstream_sha": "bc1897ce1ef5e156f5048827a4bf250edbafec99",
-  "last_validated_upstream_sha": "bc1897ce1ef5e156f5048827a4bf250edbafec99",
+  "upstream_sha": "b40687a3d5cbc932ff20fc7c39816d51f38ec307",
+  "last_validated_upstream_sha": "b40687a3d5cbc932ff20fc7c39816d51f38ec307",
   "upstream_branch": "master",
-  "synced_at": "2026-12-16T13:06:21.597556+00:00",
-  "base_sha": "d23cc861f37a541eede3c426d1260cc78140c51e",
+  "synced_at": "2026-12-19T22:55:21.562288+00:00",
+  "base_sha": "bc1897ce1ef5e156f5048827a4bf250edbafec99",
   "sync_status": "VALIDATED",
   "blocked_candidate": null,
   "publication_block": null,
-  "ptbr_upstream_updates": {}
+  "ptbr_upstream_updates": {
+    "src/pt/animeq": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b40687a3d5",
+      "reason": "3-way conflict in src/pt/animeq/src/eu/kanade/tachiyomi/animeextension/pt/animeq/AnimeQ.kt",
+      "files": [
+        "src/pt/animeq/build.gradle.kts",
+        "src/pt/animeq/src/eu/kanade/tachiyomi/animeextension/pt/animeq/AnimeQ.kt"
+      ]
+    },
+    "src/pt/animesonlinecc": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b40687a3d5",
+      "reason": "3-way conflict in src/pt/animesonlinecc/src/eu/kanade/tachiyomi/animeextension/pt/animesonlinecc/AnimesOnlineCC.kt",
+      "files": [
+        "src/pt/animesonlinecc/build.gradle.kts",
+        "src/pt/animesonlinecc/src/eu/kanade/tachiyomi/animeextension/pt/animesonlinecc/AnimesOnlineCC.kt"
+      ]
+    },
+    "src/pt/animesonlinecloud": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b40687a3d5",
+      "reason": "3-way conflict in src/pt/animesonlinecloud/src/eu/kanade/tachiyomi/animeextension/pt/animesonlinecloud/AnimesOnlineCloud.kt",
+      "files": [
+        "src/pt/animesonlinecloud/build.gradle.kts",
+        "src/pt/animesonlinecloud/src/eu/kanade/tachiyomi/animeextension/pt/animesonlinecloud/AnimesOnlineCloud.kt"
+      ]
+    },
+    "src/pt/anitube": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b40687a3d5",
+      "reason": "3-way conflict in src/pt/anitube/src/eu/kanade/tachiyomi/animeextension/pt/anitube/Anitube.kt",
+      "files": [
+        "src/pt/anitube/build.gradle.kts",
+        "src/pt/anitube/src/eu/kanade/tachiyomi/animeextension/pt/anitube/Anitube.kt"
+      ]
+    },
+    "src/pt/betteranimeio": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b40687a3d5",
+      "reason": "3-way conflict in src/pt/betteranimeio/src/eu/kanade/tachiyomi/animeextension/pt/betteranimeio/BetterAnimeIo.kt",
+      "files": [
+        "src/pt/betteranimeio/build.gradle.kts",
+        "src/pt/betteranimeio/src/eu/kanade/tachiyomi/animeextension/pt/betteranimeio/BetterAnimeIo.kt"
+      ]
+    },
+    "src/pt/donghuanosekai": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b40687a3d5",
+      "reason": "3-way conflict in src/pt/donghuanosekai/src/eu/kanade/tachiyomi/animeextension/pt/donghuanosekai/DonghuaNoSekai.kt",
+      "files": [
+        "src/pt/donghuanosekai/build.gradle.kts",
+        "src/pt/donghuanosekai/src/eu/kanade/tachiyomi/animeextension/pt/donghuanosekai/DonghuaNoSekai.kt"
+      ]
+    },
+    "src/pt/funanimetv": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b40687a3d5",
+      "reason": "3-way conflict in src/pt/funanimetv/src/eu/kanade/tachiyomi/animeextension/pt/funanimetv/FunAnimeTV.kt",
+      "files": [
+        "src/pt/funanimetv/build.gradle.kts",
+        "src/pt/funanimetv/src/eu/kanade/tachiyomi/animeextension/pt/funanimetv/FunAnimeTV.kt"
+      ]
+    },
+    "src/pt/goyabu": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b40687a3d5",
+      "reason": "3-way conflict in src/pt/goyabu/src/eu/kanade/tachiyomi/animeextension/pt/goyabu/Goyabu.kt",
+      "files": [
+        "src/pt/goyabu/build.gradle.kts",
+        "src/pt/goyabu/src/eu/kanade/tachiyomi/animeextension/pt/goyabu/Goyabu.kt"
+      ]
+    },
+    "src/pt/meusanimes": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b40687a3d5",
+      "reason": "3-way conflict in src/pt/meusanimes/src/eu/kanade/tachiyomi/animeextension/pt/meusanimes/MeusAnimes.kt",
+      "files": [
+        "src/pt/meusanimes/build.gradle.kts",
+        "src/pt/meusanimes/src/eu/kanade/tachiyomi/animeextension/pt/meusanimes/MeusAnimes.kt"
+      ]
+    },
+    "src/pt/muitohentai": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b40687a3d5",
+      "reason": "3-way conflict in src/pt/muitohentai/src/eu/kanade/tachiyomi/animeextension/pt/muitohentai/MuitoHentai.kt",
+      "files": [
+        "src/pt/muitohentai/build.gradle.kts",
+        "src/pt/muitohentai/src/eu/kanade/tachiyomi/animeextension/pt/muitohentai/MuitoHentai.kt"
+      ]
+    },
+    "src/pt/pifansubs": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b40687a3d5",
+      "reason": "3-way conflict in src/pt/pifansubs/src/eu/kanade/tachiyomi/animeextension/pt/pifansubs/PiFansubs.kt",
+      "files": [
+        "src/pt/pifansubs/build.gradle.kts",
+        "src/pt/pifansubs/src/eu/kanade/tachiyomi/animeextension/pt/pifansubs/PiFansubs.kt"
+      ]
+    },
+    "src/pt/smartanimes": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b40687a3d5",
+      "reason": "3-way conflict in src/pt/smartanimes/src/eu/kanade/tachiyomi/animeextension/pt/smartanimes/SmartAnimes.kt",
+      "files": [
+        "src/pt/smartanimes/build.gradle.kts",
+        "src/pt/smartanimes/src/eu/kanade/tachiyomi/animeextension/pt/smartanimes/SmartAnimes.kt"
+      ]
+    },
+    "src/pt/sushianimes": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b40687a3d5",
+      "reason": "3-way conflict in src/pt/sushianimes/src/eu/kanade/tachiyomi/animeextension/pt/sushianimes/SushiAnimes.kt",
+      "files": [
+        "src/pt/sushianimes/build.gradle.kts",
+        "src/pt/sushianimes/src/eu/kanade/tachiyomi/animeextension/pt/sushianimes/SushiAnimes.kt"
+      ]
+    }
+  }
 }

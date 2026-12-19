@@ -8,7 +8,7 @@ yuzono {
     name = "Animenix"
     versionCode = 33
     contentWarning = ContentWarning.SAFE
-    libVersion = "14"
+    libVersion = "16"
     theme = "dooplay"
 
     source {

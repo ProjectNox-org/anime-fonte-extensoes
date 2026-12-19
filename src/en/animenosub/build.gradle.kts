@@ -8,7 +8,7 @@ yuzono {
     name = "Animenosub"
     versionCode = 31
     contentWarning = ContentWarning.MIXED
-    libVersion = "14"
+    libVersion = "16"
     theme = "animestream"
 
     source {

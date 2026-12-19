@@ -6,9 +6,9 @@ plugins {
 
 yuzono {
     name = "Anime Saturn"
-    versionCode = 25
+    versionCode = 26
     contentWarning = ContentWarning.SAFE
-    libVersion = "14"
+    libVersion = "16"
 
     source {
         name = "AnimeSaturn"

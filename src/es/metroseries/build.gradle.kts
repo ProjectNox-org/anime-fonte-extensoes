@@ -6,9 +6,9 @@ plugins {
 
 yuzono {
     name = "MetroSeries"
-    versionCode = 44
+    versionCode = 45
     contentWarning = ContentWarning.SAFE
-    libVersion = "14"
+    libVersion = "16"
 
     source {
         lang = "es"

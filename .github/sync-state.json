@@ -8,13 +8,12 @@
   "blocked_candidate": null,
   "publication_block": {
     "code_sha": "0832cb62ebb82b83feee42dbc3acca0c1a636647",
-    "local_head": "0832cb62ebb82b83feee42dbc3acca0c1a636647",
-    "run_id": 50551077341,
-    "failure_type": "TRANSIENT_BUILD_FAILURE",
-    "cause": "Transient network failure in job Build extensions (2)",
-    "attempts": 1,
-    "recorded_at": "2026-12-19T23:07:01.518228+00:00",
-    "next_retry_at": "2026-12-19T23:12:01.518228+00:00"
+    "local_head": "5e438af590aba133d636b6d90c1d467dc5db67c7",
+    "run_id": 50551742913,
+    "failure_type": "DETERMINISTIC_BUILD_FAILURE",
+    "cause": "Deterministic failure (DETERMINISTIC_BUILD_ERROR) in job Prepare job",
+    "attempts": 2,
+    "recorded_at": "2026-12-19T23:13:13.792891+00:00"
   },
   "ptbr_upstream_updates": {
     "src/pt/animeq": {

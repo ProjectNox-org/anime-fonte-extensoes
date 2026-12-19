@@ -6,7 +6,16 @@
   "base_sha": "bc1897ce1ef5e156f5048827a4bf250edbafec99",
   "sync_status": "VALIDATED",
   "blocked_candidate": null,
-  "publication_block": null,
+  "publication_block": {
+    "code_sha": "0832cb62ebb82b83feee42dbc3acca0c1a636647",
+    "local_head": "0832cb62ebb82b83feee42dbc3acca0c1a636647",
+    "run_id": 50551077341,
+    "failure_type": "TRANSIENT_BUILD_FAILURE",
+    "cause": "Transient network failure in job Build extensions (2)",
+    "attempts": 1,
+    "recorded_at": "2026-12-19T23:07:01.518228+00:00",
+    "next_retry_at": "2026-12-19T23:12:01.518228+00:00"
+  },
   "ptbr_upstream_updates": {
     "src/pt/animeq": {
       "status": "NEEDS_LIB16_PORT",

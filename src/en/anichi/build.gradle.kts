@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "Anichi"
-    versionCode = 6
+    versionCode = 5
     contentWarning = ContentWarning.MIXED
     libVersion = "16"
     theme = "anikototheme"

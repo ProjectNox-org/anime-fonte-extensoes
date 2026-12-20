@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "AniWave (Unoriginal)"
-    versionCode = 12
+    versionCode = 11
     contentWarning = ContentWarning.MIXED
     libVersion = "16"
     theme = "anikototheme"

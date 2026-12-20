@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "AnimeKai (Unoriginal)"
-    versionCode = 10
+    versionCode = 9
     contentWarning = ContentWarning.MIXED
     libVersion = "16"
     theme = "anikototheme"

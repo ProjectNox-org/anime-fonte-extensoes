@@ -6,6 +6,15 @@
   "base_sha": "35684b5524eb8653828669ba3a94dc50e74654ec",
   "sync_status": "VALIDATED",
   "blocked_candidate": null,
-  "publication_block": null,
+  "publication_block": {
+    "code_sha": "fc23ff34585b1e589121533f4db78da9e25aad56",
+    "local_head": "fc23ff34585b1e589121533f4db78da9e25aad56",
+    "run_id": 50683833975,
+    "failure_type": "TRANSIENT_BUILD_FAILURE",
+    "cause": "Transient network failure in job Build extensions (4)",
+    "attempts": 1,
+    "recorded_at": "2026-12-20T21:49:01.648957+00:00",
+    "next_retry_at": "2026-12-20T21:54:01.648957+00:00"
+  },
   "ptbr_upstream_updates": {}
 }

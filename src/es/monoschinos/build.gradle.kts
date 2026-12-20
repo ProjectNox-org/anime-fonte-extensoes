@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "MonosChinos"
-    versionCode = 69
+    versionCode = 70
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

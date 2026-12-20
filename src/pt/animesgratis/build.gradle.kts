@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "TopAnimes"
-    versionCode = 51
+    versionCode = 52
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
     theme = "dooplay"

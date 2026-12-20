@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "TioanimeH"
-    versionCode = 47
+    versionCode = 48
     contentWarning = ContentWarning.MIXED
     libVersion = "16"
 

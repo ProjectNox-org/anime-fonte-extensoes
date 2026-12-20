@@ -7,14 +7,14 @@
   "sync_status": "VALIDATED",
   "blocked_candidate": null,
   "publication_block": {
-    "code_sha": "32462cd17401d18fd0cd6f14111e56aef96a1ef7",
-    "local_head": "83e366c03825a43b69908adc2c1d86bb2d0e4084",
-    "run_id": 50674459457,
+    "code_sha": "65482950a8da6ee6c36039cdaef3a674bf2068b9",
+    "local_head": "65482950a8da6ee6c36039cdaef3a674bf2068b9",
+    "run_id": 50675713443,
     "failure_type": "TRANSIENT_BUILD_FAILURE",
-    "cause": "Transient network failure in job Build extensions (4)",
-    "attempts": 2,
-    "recorded_at": "2026-12-20T20:20:14.268267+00:00",
-    "next_retry_at": "2026-12-20T20:30:14.268267+00:00"
+    "cause": "Transient network failure in job Build extensions (2)",
+    "attempts": 1,
+    "recorded_at": "2026-12-20T20:32:47.012979+00:00",
+    "next_retry_at": "2026-12-20T20:37:47.012979+00:00"
   },
   "ptbr_upstream_updates": {}
 }

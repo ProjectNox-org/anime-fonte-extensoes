@@ -8,12 +8,12 @@
   "blocked_candidate": null,
   "publication_block": {
     "code_sha": "8dff40e718b58a19bc5681e2eb94b4c9d8cb4f0e",
-    "local_head": "1130d5a7f25bba52405655c43fea35a3ad386cc7",
+    "local_head": "9381d3851919fc841f118b21a2124757b400866e",
     "run_id": 50606088138,
     "failure_type": "TRANSIENT_BUILD_FAILURE",
-    "cause": "Transient CI failure persisted after 28 attempts: Transient network failure in job Build extensions (3)",
-    "attempts": 29,
-    "recorded_at": "2026-12-20T12:10:21.996915+00:00"
+    "cause": "Transient CI failure persisted after 29 attempts: Transient network failure in job Build extensions (3)",
+    "attempts": 30,
+    "recorded_at": "2026-12-20T12:16:25.409774+00:00"
   },
   "ptbr_upstream_updates": {}
 }

@@ -1,27 +1,11 @@
 {
-  "upstream_sha": "084a48f9110f357f66e74648553e74d6898712b6",
-  "last_validated_upstream_sha": "084a48f9110f357f66e74648553e74d6898712b6",
+  "upstream_sha": "959ee0ae37f6eda81f9931e04ad1a9dccb66b48a",
+  "last_validated_upstream_sha": "959ee0ae37f6eda81f9931e04ad1a9dccb66b48a",
   "upstream_branch": "master",
-  "synced_at": "2026-12-20T18:01:32.008617+00:00",
-  "base_sha": "601b1ae8c9c6f8d5fb02293cf478cc87a6019d09",
+  "synced_at": "2026-12-20T19:31:14.455209+00:00",
+  "base_sha": "084a48f9110f357f66e74648553e74d6898712b6",
   "sync_status": "VALIDATED",
   "blocked_candidate": null,
-  "publication_block": {
-    "code_sha": "d72622a2f045493c175b99a4e43df37d06cf7548",
-    "local_head": "d804bd139ce1efff7a790a4f586962fc72c108cc",
-    "run_id": 50662017907,
-    "failure_type": "TRANSIENT_BUILD_FAILURE",
-    "cause": "Transient CI failure persisted after 10 attempts: Transient network failure in job Build extensions (3)",
-    "attempts": 11,
-    "recorded_at": "2026-12-20T19:24:43.581268+00:00"
-  },
-  "ptbr_upstream_updates": {
-    "src/pt/pifansubs": {
-      "status": "UPSTREAM_METADATA_ONLY",
-      "upstream_sha": "084a48f911",
-      "files": [
-        "src/pt/pifansubs/build.gradle.kts"
-      ]
-    }
-  }
+  "publication_block": null,
+  "ptbr_upstream_updates": {}
 }

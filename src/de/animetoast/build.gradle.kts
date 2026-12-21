@@ -21,4 +21,5 @@ dependencies {
     implementation(project(":lib:doodextractor"))
     implementation(project(":lib:filemoonextractor"))
     implementation(project(":lib:mp4uploadextractor"))
+    implementation(project(":lib:vidmolyextractor"))
 }

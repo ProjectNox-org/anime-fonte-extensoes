@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "FilmPalast"
-    versionCode = 35
+    versionCode = 36
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 
@@ -17,5 +17,6 @@ yuzono {
 }
 
 dependencies {
+    implementation(project(":lib:playlistutils"))
     implementation(project(":lib:voeextractor"))
 }

@@ -6,14 +6,12 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.multisrc.dooplay.DooPlay
-import eu.kanade.tachiyomi.network.GET
 import keiyoushi.annotation.Source
 import keiyoushi.network.get
 import keiyoushi.utils.useAsJsoup
 import okhttp3.CacheControl
 import okhttp3.CookieJar
 import okhttp3.Headers
-import okhttp3.Response
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 
@@ -25,10 +23,7 @@ abstract class AnimePlayer : DooPlay() {
     // ============================== Popular ===============================
     override fun popularAnimeSelector() = "div#archive-content article div.poster"
 
-    override fun popularAnimeRequest(page: Int) = GET(
-        if (page == 1) "$baseUrl/animes/" else "$baseUrl/animes/page/$page/",
-        headers,
-    )
+    override fun popularAnimeUrl(page: Int): String = if (page == 1) "$baseUrl/animes/" else "$baseUrl/animes/page/$page/"
 
     override fun popularAnimeNextPageSelector() = "a > i#nextpagination"
 
@@ -39,10 +34,9 @@ abstract class AnimePlayer : DooPlay() {
 
     // =========================== Anime Details ============================
     override fun animeDetailsParse(document: Document) = SAnime.create().apply {
-        val doc = getRealAnimeDoc(document)
-        setUrlWithoutDomain(doc.location())
-        val content = doc.selectFirst("div#contenedor > div.data")!!
-        doc.selectFirst("div.sheader div.poster > img")!!.let {
+        setUrlWithoutDomain(document.location())
+        val content = document.selectFirst("div#contenedor > div.data")!!
+        document.selectFirst("div.sheader div.poster > img")!!.let {
             thumbnail_url = it.getImageUrl()
             title = it.attr("alt").ifEmpty {
                 content.selectFirst("div.data > h1")!!.text()
@@ -56,7 +50,7 @@ abstract class AnimePlayer : DooPlay() {
     }
 
     // ============================== Episodes ==============================
-    override fun episodeListParse(response: Response) = super.episodeListParse(response).reversed()
+    override fun episodeListParse(document: Document) = super.episodeListParse(document).reversed()
 
     override fun getSeasonEpisodes(season: Element): List<SEpisode> {
         val seasonName = season.selectFirst("span.title")!!.text()
@@ -66,8 +60,6 @@ abstract class AnimePlayer : DooPlay() {
             }.onFailure { it.printStackTrace() }.getOrNull()
         }
     }
-
-    override fun episodeFromElement(element: Element): SEpisode = throw UnsupportedOperationException()
 
     override fun episodeFromElement(element: Element, seasonName: String) = SEpisode.create().apply {
         val epNum = element.selectFirst("div.episodiotitle p")!!.text()
@@ -89,7 +81,7 @@ abstract class AnimePlayer : DooPlay() {
     private val playerGuardResolver by lazy { PlayerGuardResolver() }
     private val cookielessClient by lazy { client.newBuilder().cookieJar(CookieJar.NO_COOKIES).build() }
 
-    override suspend fun getHosterList(episode: SEpisode): List<Hoster> {
+    override suspend fun fetchHosterList(episode: SEpisode): List<Hoster> {
         val episodeFullUrl = KyozExtractor.absoluteUrl(baseUrl, episode.url)
         val document = runCatching {
             client.get(
@@ -110,7 +102,7 @@ abstract class AnimePlayer : DooPlay() {
         return listOf(Hoster(hosterUrl = episodeFullUrl, hosterName = "AnimePlayer", videoList = videos))
     }
 
-    override suspend fun getVideoList(hoster: Hoster): List<Video> = hoster.videoList.orEmpty().sortVideos()
+    override suspend fun fetchVideoList(hoster: Hoster): List<Video> = hoster.videoList.orEmpty().sortVideos()
 
     private suspend fun resolveEpisodeVideos(episodeFullUrl: String, document: Document): List<Video> {
         val quality = KyozExtractor.extractQualityLabel(document)

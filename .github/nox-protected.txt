@@ -15,3 +15,4 @@ src/pt/animesdigital
 src/pt/animesdrive
 src/pt/dattebayobr
 src/pt/redetoons
+src/pt/muitohentai

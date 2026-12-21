@@ -10,7 +10,7 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.multisrc.animestream.AnimeStream
 import keiyoushi.annotation.Source
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.Response
+import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 
 @Source
@@ -34,7 +34,7 @@ abstract class DarkMahou : AnimeStream() {
     // ============================== Episodes ==============================
     override fun episodeListSelector() = "div.mctnx div.soraddl"
 
-    override fun episodeListParse(response: Response): List<SEpisode> = super.episodeListParse(response).reversed()
+    override fun episodeListParse(document: Document): List<SEpisode> = super.episodeListParse(document).reversed()
 
     override fun episodeFromElement(element: Element): SEpisode = SEpisode.create().apply {
         element.selectFirst(".sorattl h3")!!.text().let {
@@ -55,10 +55,10 @@ abstract class DarkMahou : AnimeStream() {
 
     private val darkmahouExtractor by lazy { DarkMahouExtractor(client, headers) }
 
-    override suspend fun getHosterList(episode: SEpisode): List<Hoster> {
-        Log.i(name, "getHosterList -> URL => ${episode.url} || Name => ${episode.name}")
+    override suspend fun fetchHosterList(episode: SEpisode): List<Hoster> {
+        Log.i(name, "fetchHosterList -> URL => ${episode.url} || Name => ${episode.name}")
         return darkmahouExtractor.videosFromUrl(episode.url).sortVideos().toHosterList()
     }
 
-    override suspend fun getVideoList(hoster: Hoster): List<Video> = hoster.videoList.orEmpty().sortVideos()
+    override suspend fun fetchVideoList(hoster: Hoster): List<Video> = hoster.videoList.orEmpty().sortVideos()
 }

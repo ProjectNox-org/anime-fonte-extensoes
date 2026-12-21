@@ -20,7 +20,6 @@ import eu.kanade.tachiyomi.util.asJsoup
 import keiyoushi.annotation.Source
 import keiyoushi.utils.firstInstanceOrNull
 import okhttp3.Request
-import okhttp3.Response
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -72,10 +71,7 @@ abstract class Startflix : DooPlay() {
 
     // ============================== Popular ===============================
 
-    override fun popularAnimeRequest(page: Int): Request = GET(
-        if (page == 1) "$baseUrl/generos/animacao/" else "$baseUrl/generos/animacao/page/$page/",
-        headers,
-    )
+    override fun popularAnimeUrl(page: Int): String = if (page == 1) "$baseUrl/generos/animacao/" else "$baseUrl/generos/animacao/page/$page/"
 
     override fun popularAnimeSelector(): String = "#archive-content article.item, div.items article.item"
 
@@ -85,10 +81,7 @@ abstract class Startflix : DooPlay() {
 
     // =============================== Latest ===============================
 
-    override fun latestUpdatesRequest(page: Int): Request = GET(
-        if (page == 1) "$baseUrl/series/" else "$baseUrl/series/page/$page/",
-        headers,
-    )
+    override fun latestUpdatesUrl(page: Int): String = if (page == 1) "$baseUrl/series/" else "$baseUrl/series/page/$page/"
 
     override fun latestUpdatesSelector(): String = popularAnimeSelector()
 
@@ -98,15 +91,14 @@ abstract class Startflix : DooPlay() {
 
     // =============================== Search ===============================
 
-    override fun searchAnimeRequest(page: Int, query: String, filters: AnimeFilterList): Request {
+    override fun searchAnimeUrl(page: Int, query: String, filters: AnimeFilterList): String {
         if (query.isNotBlank()) {
             val encodedQuery = URLEncoder.encode(query.trim(), "UTF-8")
-            val searchUrl = if (page == 1) {
+            return if (page == 1) {
                 "$baseUrl/?s=$encodedQuery"
             } else {
                 "$baseUrl/page/$page/?s=$encodedQuery"
             }
-            return GET(searchUrl, headers)
         }
 
         val categoryFilter = filters.firstInstanceOrNull<CategoryFilter>()
@@ -118,8 +110,7 @@ abstract class Startflix : DooPlay() {
             else -> "generos/animacao"
         }
 
-        val url = if (page == 1) "$baseUrl/$filterPath/" else "$baseUrl/$filterPath/page/$page/"
-        return GET(url, headers)
+        return if (page == 1) "$baseUrl/$filterPath/" else "$baseUrl/$filterPath/page/$page/"
     }
 
     override fun searchAnimeSelector(): String = "div.search-page article, #archive-content article.item, div.items article.item"
@@ -131,30 +122,29 @@ abstract class Startflix : DooPlay() {
     // =========================== Anime Details ============================
 
     override fun animeDetailsParse(document: Document): SAnime = SAnime.create().apply {
-        val doc = getRealAnimeDoc(document)
-        val sheader = doc.selectFirst("div.sheader")
-        val titleElement = sheader?.selectFirst("div.data h1") ?: doc.selectFirst("h1")
+        val sheader = document.selectFirst("div.sheader")
+        val titleElement = sheader?.selectFirst("div.data h1") ?: document.selectFirst("h1")
         title = titleElement?.text()?.trim().orEmpty()
 
-        val img = sheader?.selectFirst("div.poster img") ?: doc.selectFirst("div.poster img, div#info img")
+        val img = sheader?.selectFirst("div.poster img") ?: document.selectFirst("div.poster img, div#info img")
         thumbnail_url = img?.let {
             it.attr("abs:src").ifEmpty {
                 it.attr("abs:data-src").ifEmpty { it.attr("abs:data-lazy-src") }
             }
         }
 
-        genre = doc.select("div.sgeneros a, div.sheader div.sgeneros a")
+        genre = document.select("div.sgeneros a, div.sheader div.sgeneros a")
             .eachText()
             .distinct()
             .joinToString()
 
-        val rawSynopsis = doc.selectFirst("div[itemprop=description] p, div.wp-content p, div#info .wp-content p")
+        val rawSynopsis = document.selectFirst("div[itemprop=description] p, div.wp-content p, div#info .wp-content p")
             ?.text()
             ?.trim()
             .orEmpty()
         val cleanSynopsis = cleanSynopsis(rawSynopsis)
 
-        val year = doc.selectFirst("div.sheader span.date, div.extra span.date")
+        val year = document.selectFirst("div.sheader span.date, div.extra span.date")
             ?.text()
             ?.trim()
             ?.let { YEAR_REGEX.find(it)?.groupValues?.get(1) }
@@ -171,7 +161,7 @@ abstract class Startflix : DooPlay() {
             }
         }.trim()
 
-        status = if (doc.location().contains("/filmes/")) {
+        status = if (document.location().contains("/filmes/")) {
             SAnime.COMPLETED
         } else {
             SAnime.UNKNOWN
@@ -180,9 +170,8 @@ abstract class Startflix : DooPlay() {
 
     // ============================== Episodes ==============================
 
-    override fun episodeListParse(response: Response): List<SEpisode> {
-        val document = response.asJsoup()
-        val pageUrl = response.request.url.toString()
+    override fun episodeListParse(document: Document): List<SEpisode> {
+        val pageUrl = document.location()
 
         // 1. Movie handling
         if (pageUrl.contains("/filmes/")) {
@@ -198,7 +187,7 @@ abstract class Startflix : DooPlay() {
         // 2. Native DooPlay seasons fallback if present
         val nativeSeasons = document.select(seasonListSelector)
         if (nativeSeasons.isNotEmpty()) {
-            return super.episodeListParse(response)
+            return super.episodeListParse(document)
         }
 
         // 3. Series handling via painel-aso embed
@@ -294,7 +283,7 @@ abstract class Startflix : DooPlay() {
         return GET(fullUrl, headers.newBuilder().set("Referer", "$baseUrl/").build())
     }
 
-    override suspend fun getHosterList(episode: SEpisode): List<Hoster> {
+    override suspend fun fetchHosterList(episode: SEpisode): List<Hoster> {
         val request = episodePanelRequest(episode)
         val response = client.newCall(request).awaitSuccess()
         val requestUrl = response.request.url.toString()
@@ -356,7 +345,7 @@ abstract class Startflix : DooPlay() {
         return videos.distinctBy { it.videoUrl }.sortVideos().toHosterList()
     }
 
-    override suspend fun getVideoList(hoster: Hoster): List<Video> = hoster.videoList.orEmpty().sortVideos()
+    override suspend fun fetchVideoList(hoster: Hoster): List<Video> = hoster.videoList.orEmpty().sortVideos()
 
     private suspend fun extractVideosFromPlayer(sourceUrl: String, label: String): List<Video> = runCatching {
         when {

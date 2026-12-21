@@ -29,7 +29,6 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
-import okhttp3.Response
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.util.concurrent.Callable
@@ -43,13 +42,10 @@ abstract class AnimesDrive : DooPlay() {
     // ============================== Popular ===============================
     override fun popularAnimeSelector() = "article.item.tvshows, article.item.movies, article.item"
 
-    override fun popularAnimeRequest(page: Int): Request {
-        val url = if (page == 1) {
-            "$baseUrl/anime/?catalog_order=views"
-        } else {
-            "$baseUrl/anime/page/$page/?catalog_order=views"
-        }
-        return GET(url, headers)
+    override fun popularAnimeUrl(page: Int): String = if (page == 1) {
+        "$baseUrl/anime/?catalog_order=views"
+    } else {
+        "$baseUrl/anime/page/$page/?catalog_order=views"
     }
 
     override fun popularAnimeFromElement(element: Element): SAnime = SAnime.create().apply {
@@ -66,12 +62,16 @@ abstract class AnimesDrive : DooPlay() {
 
     override fun popularAnimeNextPageSelector() = "div.pagination > a.arrow_pag > i.fa-caret-right, div.pagination i#nextpagination"
 
-    override fun popularAnimeParse(response: Response): AnimesPage {
+    override suspend fun getPopularAnime(page: Int): AnimesPage {
         fetchGenresList()
-        val doc = response.asJsoup()
+        val doc = client.newCall(GET(popularAnimeUrl(page), headers)).awaitSuccess().useAsJsoup()
         cacheCatalogDoc(doc)
-        val animes = doc.select(popularAnimeSelector()).map(::popularAnimeFromElement)
-        val hasNextPage = doc.selectFirst(popularAnimeNextPageSelector()) != null
+        return popularAnimeParse(doc)
+    }
+
+    override fun popularAnimeParse(document: Document): AnimesPage {
+        val animes = document.select(popularAnimeSelector()).map(::popularAnimeFromElement)
+        val hasNextPage = document.selectFirst(popularAnimeNextPageSelector()) != null
         return AnimesPage(animes, hasNextPage)
     }
 
@@ -101,7 +101,7 @@ abstract class AnimesDrive : DooPlay() {
         runCatching {
             runBlocking(Dispatchers.IO) {
                 val viewsDeferred = async {
-                    runCatching { client.newCall(popularAnimeRequest(1)).execute().use { it.asJsoup() } }.getOrNull()
+                    runCatching { client.newCall(GET(popularAnimeUrl(1), headers)).execute().use { it.asJsoup() } }.getOrNull()
                 }
                 val recentDeferred = async {
                     runCatching { client.newCall(GET("$baseUrl/anime/", headers)).execute().use { it.asJsoup() } }.getOrNull()
@@ -165,13 +165,10 @@ abstract class AnimesDrive : DooPlay() {
 
     override fun latestUpdatesNextPageSelector() = "div.pagination > a.arrow_pag > i.fa-caret-right, div.pagination i#nextpagination"
 
-    override fun latestUpdatesRequest(page: Int): Request {
-        val url = if (page == 1) {
-            "$baseUrl/episodio"
-        } else {
-            "$baseUrl/episodio/page/$page"
-        }
-        return GET(url, headers)
+    override fun latestUpdatesUrl(page: Int): String = if (page == 1) {
+        "$baseUrl/episodio"
+    } else {
+        "$baseUrl/episodio/page/$page"
     }
 
     override fun latestUpdatesFromElement(element: Element): SAnime = SAnime.create().apply {
@@ -196,11 +193,14 @@ abstract class AnimesDrive : DooPlay() {
             ?: catalogPosterCache["/anime/$slug"]
     }
 
-    override fun latestUpdatesParse(response: Response): AnimesPage {
+    override suspend fun getLatestUpdates(page: Int): AnimesPage {
         fetchGenresList()
         ensureCatalogPosterCache()
+        val document = client.newCall(GET(latestUpdatesUrl(page), headers)).awaitSuccess().useAsJsoup()
+        return latestUpdatesParse(document)
+    }
 
-        val document = response.asJsoup()
+    override fun latestUpdatesParse(document: Document): AnimesPage {
         val rawAnimes = document.select(latestUpdatesSelector()).mapNotNull { element ->
             runCatching {
                 val epHref = element.selectFirst("a[href*='/episodio/']")?.attr("href")
@@ -280,13 +280,13 @@ abstract class AnimesDrive : DooPlay() {
         thumbnail_url = img?.getImageUrl()
     }
 
-    override fun searchAnimeRequest(page: Int, query: String, filters: AnimeFilterList): Request {
+    override fun searchAnimeUrl(page: Int, query: String, filters: AnimeFilterList): String {
         val filterList = if (filters.isEmpty()) getFilterList() else filters
 
         val orderByFilter = filterList.find { it is OrderByFilter } as? OrderByFilter
         val orderFilter = filterList.find { it is OrderFilter } as? OrderFilter
 
-        val url = baseUrl.toHttpUrl().newBuilder().apply {
+        return baseUrl.toHttpUrl().newBuilder().apply {
             filterList.firstOrNull { it is UriPartFilter && it.state != 0 }?.let {
                 val filter = it as UriPartFilter
                 addEncodedPathSegments(filter.toUriPart())
@@ -303,9 +303,7 @@ abstract class AnimesDrive : DooPlay() {
             // order (optional)
             if (orderByFilter != null) addQueryParameter("orderby", orderByFilter.selected)
             if (orderFilter != null) addQueryParameter("order", orderFilter.selected)
-        }.build()
-
-        return GET(url.toString(), headers)
+        }.build().toString()
     }
 
     // =========================== Anime Details ============================
@@ -325,20 +323,19 @@ abstract class AnimesDrive : DooPlay() {
         ?: ""
 
     override fun animeDetailsParse(document: Document): SAnime {
-        val doc = getRealAnimeDoc(document)
-        val sheader = doc.selectFirst("div.sheader")
+        val sheader = document.selectFirst("div.sheader")
         if (sheader == null) {
             return SAnime.create().apply {
-                setUrlWithoutDomain(doc.location())
-                title = doc.selectFirst("h1")?.text()?.trim()
-                    ?.ifEmpty { doc.selectFirst("meta[property='og:title']")?.attr("content")?.trim().orEmpty() }
-                    ?: doc.selectFirst("meta[property='og:title']")?.attr("content")?.trim().orEmpty()
-                thumbnail_url = doc.selectFirst("meta[property='og:image']")?.attr("content")?.trim()
-                description = doc.selectFirst("meta[name='description']")?.attr("content")?.trim().orEmpty()
+                setUrlWithoutDomain(document.location())
+                title = document.selectFirst("h1")?.text()?.trim()
+                    ?.ifEmpty { document.selectFirst("meta[property='og:title']")?.attr("content")?.trim().orEmpty() }
+                    ?: document.selectFirst("meta[property='og:title']")?.attr("content")?.trim().orEmpty()
+                thumbnail_url = document.selectFirst("meta[property='og:image']")?.attr("content")?.trim()
+                description = document.selectFirst("meta[name='description']")?.attr("content")?.trim().orEmpty()
             }
         }
         return SAnime.create().apply {
-            setUrlWithoutDomain(doc.location())
+            setUrlWithoutDomain(document.location())
             val posterImg = sheader.selectFirst("div.poster > img, div.poster img")
             if (posterImg != null) {
                 thumbnail_url = posterImg.getImageUrl()
@@ -347,17 +344,17 @@ abstract class AnimesDrive : DooPlay() {
                 }.trim()
             } else {
                 title = sheader.selectFirst("div.data > h1")?.text()?.trim().orEmpty()
-                thumbnail_url = doc.selectFirst("meta[property='og:image']")?.attr("content")?.trim()
+                thumbnail_url = document.selectFirst("meta[property='og:image']")?.attr("content")?.trim()
             }
 
             genre = sheader.select("div.data div.sgeneros > a")
                 .eachText()
                 .joinToString()
 
-            val info = doc.selectFirst("div#info")
+            val info = document.selectFirst("div#info")
             description = buildString {
-                append(doc.getDescription())
-                append(doc.getAlternativeTitle())
+                append(document.getDescription())
+                append(document.getAlternativeTitle())
                 if (info != null) {
                     additionalInfoItems.forEach {
                         info.getInfo(it)?.let(::append)
@@ -367,7 +364,7 @@ abstract class AnimesDrive : DooPlay() {
         }
     }
 
-    override fun getRealAnimeDoc(document: Document): Document {
+    override suspend fun getRealAnimeDoc(document: Document): Document {
         val menu = document.selectFirst(animeMenuSelector)
         val explicitUrl = menu?.parent()?.takeIf { !it.hasClass("nonex") }?.attr("href")
             ?.takeIf { it.contains("/anime/") }
@@ -387,23 +384,18 @@ abstract class AnimesDrive : DooPlay() {
         }
 
         return runCatching {
-            client.newCall(GET(animeUrl, headers)).execute().use { response ->
-                if (response.isSuccessful) response.asJsoup() else document
-            }
+            client.newCall(GET(animeUrl, headers)).awaitSuccess().useAsJsoup()
         }.getOrElse { document }
     }
 
     // AnimesDrive still embeds episodes in the details HTML, but its current
     // season header is not consistently a span.se-t. Do not use the DooPlay
     // parser here: it force-unwraps that header and aborts the whole list.
-    override fun episodeListParse(response: Response): List<SEpisode> {
-        val initial = response.asJsoup()
-        val doc = getRealAnimeDoc(initial)
-
-        val seasons = doc.select("div#seasons > div.se-c")
+    override fun episodeListParse(document: Document): List<SEpisode> {
+        val seasons = document.select("div#seasons > div.se-c")
 
         if (seasons.isEmpty()) {
-            return parseOrphanEpisodes(initial)
+            return parseOrphanEpisodes(document)
         }
 
         val episodes = seasons.flatMap { season ->
@@ -500,7 +492,7 @@ abstract class AnimesDrive : DooPlay() {
         ?: url.toHttpUrlOrNull()?.pathSegments?.lastOrNull()?.substringBeforeLast("-episodio-")
 
     // ============================ Video Links =============================
-    override suspend fun getHosterList(episode: SEpisode): List<Hoster> {
+    override suspend fun fetchHosterList(episode: SEpisode): List<Hoster> {
         val episodeUrl = "$baseUrl${episode.url}"
         val document = client.newCall(GET(episodeUrl, headers))
             .awaitSuccess()
@@ -545,7 +537,7 @@ abstract class AnimesDrive : DooPlay() {
         return resolved.sortVideos().toHosterList()
     }
 
-    override suspend fun getVideoList(hoster: Hoster): List<Video> {
+    override suspend fun fetchVideoList(hoster: Hoster): List<Video> {
         if (hoster.videoList != null) {
             return hoster.videoList.orEmpty().sortVideos()
         }
@@ -798,7 +790,7 @@ abstract class AnimesDrive : DooPlay() {
     private var hasFetchedGenresArray = false
 
     override val genreFilterHeader = "Apenas um tipo de filtro por vez"
-    override fun genresListRequest() = GET("$baseUrl/wp-json/wp/v2/genres?per_page=100&_fields[]=name&_fields[]=link")
+    override fun genresListUrl(): String = "$baseUrl/wp-json/wp/v2/genres?per_page=100&_fields[]=name&_fields[]=link"
 
     override fun getFilterList(): AnimeFilterList = if (hasFetchedGenresArray) {
         AnimeFilterList(
@@ -815,13 +807,12 @@ abstract class AnimesDrive : DooPlay() {
         AnimeFilterList()
     }
 
-    @Synchronized
-    override fun fetchGenresList() {
+    override suspend fun fetchGenresList() {
         if (hasFetchedGenresArray || !fetchGenres) return
 
         runCatching {
-            client.newCall(genresListRequest())
-                .execute()
+            client.newCall(GET(genresListUrl(), headers))
+                .awaitSuccess()
                 .parseAs<List<GenreDto>>()
                 .let(::genresListParse)
                 .let { items ->

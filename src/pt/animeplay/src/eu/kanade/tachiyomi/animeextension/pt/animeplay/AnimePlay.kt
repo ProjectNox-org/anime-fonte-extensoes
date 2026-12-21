@@ -24,14 +24,13 @@ import okhttp3.FormBody
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.Request
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 
 @Source
 abstract class AnimePlay : DooPlay() {
     // ============================== Popular ===============================
-    override fun popularAnimeRequest(page: Int) = GET("$baseUrl/anime", headers)
+    override fun popularAnimeUrl(page: Int): String = "$baseUrl/anime"
 
     // =============================== Latest ===============================
     override fun latestUpdatesNextPageSelector() = "div.pagination > a.arrow_pag > i.fa-caret-right"
@@ -49,13 +48,13 @@ abstract class AnimePlay : DooPlay() {
     }
 
     // =============================== Search ===============================
-    override fun searchAnimeRequest(page: Int, query: String, filters: AnimeFilterList): Request {
+    override fun searchAnimeUrl(page: Int, query: String, filters: AnimeFilterList): String {
         val filterList = if (filters.isEmpty()) getFilterList() else filters
 
         val orderByFilter = filterList.find { it is OrderByFilter } as? OrderByFilter
         val orderFilter = filterList.find { it is OrderFilter } as? OrderFilter
 
-        val url = baseUrl.toHttpUrl().newBuilder().apply {
+        return baseUrl.toHttpUrl().newBuilder().apply {
             filterList.firstOrNull { it is UriPartFilter && it.state != 0 }?.let {
                 val filter = it as UriPartFilter
                 addEncodedPathSegments(filter.toUriPart())
@@ -72,9 +71,7 @@ abstract class AnimePlay : DooPlay() {
             // order (optional)
             if (orderByFilter != null) addQueryParameter("orderby", orderByFilter.selected)
             if (orderFilter != null) addQueryParameter("order", orderFilter.selected)
-        }.build()
-
-        return GET(url.toString(), headers)
+        }.build().toString()
     }
 
     // =========================== Anime Details ============================
@@ -91,10 +88,9 @@ abstract class AnimePlay : DooPlay() {
         ?: ""
 
     override fun animeDetailsParse(document: Document): SAnime {
-        val doc = getRealAnimeDoc(document)
-        val sheader = doc.selectFirst("div.sheader")!!
+        val sheader = document.selectFirst("div.sheader")!!
         return SAnime.create().apply {
-            setUrlWithoutDomain(doc.location())
+            setUrlWithoutDomain(document.location())
             sheader.selectFirst("div.poster > img")!!.let {
                 thumbnail_url = it.getImageUrl()
                 title = it.attr("alt").ifEmpty {
@@ -106,11 +102,10 @@ abstract class AnimePlay : DooPlay() {
                 .eachText()
                 .joinToString()
 
-            // description = doc.getDescription()
-            doc.selectFirst("div#info")?.let { info ->
+            document.selectFirst("div#info")?.let { info ->
                 description = buildString {
-                    append(doc.getDescription())
-                    append(doc.getAlternativeTitle())
+                    append(document.getDescription())
+                    append(document.getAlternativeTitle())
                     additionalInfoItems.forEach {
                         info.getInfo(it)?.let(::append)
                     }
@@ -132,7 +127,7 @@ abstract class AnimePlay : DooPlay() {
     }
 
     // ============================ Video Links =============================
-    override suspend fun getHosterList(episode: SEpisode): List<Hoster> {
+    override suspend fun fetchHosterList(episode: SEpisode): List<Hoster> {
         val episodeUrl = "$baseUrl${episode.url}"
         val document = client.newCall(GET(episodeUrl, headers))
             .awaitSuccess()
@@ -161,7 +156,7 @@ abstract class AnimePlay : DooPlay() {
         }
     }
 
-    override suspend fun getVideoList(hoster: Hoster): List<Video> {
+    override suspend fun fetchVideoList(hoster: Hoster): List<Video> {
         val payload = hoster.internalData.parseAs<PlayerHosterPayload>()
         return getPlayerVideos(payload, hoster.hosterUrl).sortVideos()
     }
@@ -260,7 +255,7 @@ abstract class AnimePlay : DooPlay() {
     private var hasFetchedGenresArray = false
 
     override val genreFilterHeader = "Apenas um tipo de filtro por vez"
-    override fun genresListRequest() = GET("$baseUrl/wp-json/wp/v2/genres?per_page=100&_fields[]=name&_fields[]=link")
+    override fun genresListUrl(): String = "$baseUrl/wp-json/wp/v2/genres?per_page=100&_fields[]=name&_fields[]=link"
 
     override fun getFilterList(): AnimeFilterList = if (hasFetchedGenresArray) {
         AnimeFilterList(
@@ -277,13 +272,12 @@ abstract class AnimePlay : DooPlay() {
         AnimeFilterList()
     }
 
-    @Synchronized
-    override fun fetchGenresList() {
+    override suspend fun fetchGenresList() {
         if (hasFetchedGenresArray || !fetchGenres) return
 
         runCatching {
-            client.newCall(genresListRequest())
-                .execute()
+            client.newCall(GET(genresListUrl(), headers))
+                .awaitSuccess()
                 .parseAs<List<GenreDto>>()
                 .let(::genresListParse)
                 .let { items ->
@@ -400,7 +394,7 @@ abstract class AnimePlay : DooPlay() {
             Regex("""episodio/(.+)-episodio-\d+""")
         }
         private val REGEX_JW_CONFIG by lazy {
-            Regex("""var\s+jw\s*=\s*(\{.*?})\s*</script>""", RegexOption.DOT_MATCHES_ALL)
+            Regex("""var\s+jw\s*=\s*(\{.*?\})\s*</script>""", RegexOption.DOT_MATCHES_ALL)
         }
         private val REGEX_QUALITY by lazy { Regex("""(\d+)p""") }
         private val REGEX_IMAGE_SIZE_SUFFIX by lazy {

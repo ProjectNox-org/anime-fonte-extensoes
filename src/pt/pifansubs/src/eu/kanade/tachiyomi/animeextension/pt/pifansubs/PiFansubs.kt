@@ -2,14 +2,10 @@ package eu.kanade.tachiyomi.animeextension.pt.pifansubs
 
 import aniyomi.lib.vidhideextractor.VidHideExtractor
 import eu.kanade.tachiyomi.animeextension.pt.pifansubs.extractors.BlembedExtractor
-import eu.kanade.tachiyomi.animesource.model.Hoster
-import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.multisrc.dooplay.DooPlay
-import eu.kanade.tachiyomi.network.GET
-import eu.kanade.tachiyomi.network.awaitSuccess
 import keiyoushi.annotation.Source
-import keiyoushi.utils.useAsJsoup
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 
@@ -26,27 +22,15 @@ abstract class PiFansubs : DooPlay() {
     override fun popularAnimeSelector(): String = "div#featured-titles div.poster"
 
     // ============================ Video Links =============================
-    override suspend fun getHosterList(episode: SEpisode): List<Hoster> {
-        val document = client.newCall(GET(baseUrl + episode.url, headers))
-            .awaitSuccess()
-            .useAsJsoup()
-        val players = document.select("div.source-box:not(#source-player-trailer) iframe")
-        return players.mapIndexedNotNull { index, player ->
-            val url = getPlayerUrl(player).takeIf(String::isNotBlank) ?: return@mapIndexedNotNull null
-            val hosterName = when {
-                "vidhide" in url -> "VidHide"
-                "blembed" in url -> "Blembed"
-                else -> "Player ${index + 1}"
-            }
-            Hoster(hosterUrl = url, hosterName = hosterName)
-        }
-    }
+    override val playerOptionSelector = "div.source-box:not(#source-player-trailer) iframe"
 
-    override suspend fun getVideoList(hoster: Hoster): List<Video> = getPlayerVideos(hoster.hosterUrl).sortVideos()
+    override fun playerName(player: Element): String = embedUrl(player).toHttpUrlOrNull()?.host.orEmpty()
 
-    private fun getPlayerUrl(player: Element): String = player.attr("data-src").ifEmpty { player.attr("src") }.let {
+    override suspend fun playerVideoList(player: Element, name: String, pageUrl: String): List<Video> = getPlayerVideos(embedUrl(player))
+
+    private fun embedUrl(player: Element): String = player.attr("data-src").ifEmpty { player.attr("src") }.let {
         when {
-            !it.startsWith("http") -> "https:$it"
+            !it.startsWith("http") -> "https:" + it
             else -> it
         }
     }
@@ -57,7 +41,7 @@ abstract class PiFansubs : DooPlay() {
     private suspend fun getPlayerVideos(url: String): List<Video> = when {
         "https://vidhide" in url -> vidHideExtractor.videosFromUrl(url)
         "https://blembed" in url -> blembedExtractor.videosFromUrl(url)
-        else -> emptyList()
+        else -> emptyList<Video>()
     }
 
     // =========================== Anime Details ============================
@@ -66,5 +50,5 @@ abstract class PiFansubs : DooPlay() {
         .joinToString("\n\n") + "\n"
 
     // =============================== Latest ===============================
-    override fun latestUpdatesRequest(page: Int) = GET("$baseUrl/episodios/page/$page", headers)
+    override fun latestUpdatesUrl(page: Int) = "$baseUrl/episodios/page/$page"
 }

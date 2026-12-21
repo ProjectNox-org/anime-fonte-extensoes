@@ -24,8 +24,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.Request
-import okhttp3.Response
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.text.SimpleDateFormat
@@ -38,51 +36,47 @@ abstract class Aniture : DooPlay() {
 
     override fun headersBuilder() = super.headersBuilder().set("Referer", "$baseUrl/")
 
-    override fun popularAnimeRequest(page: Int) = GET(pageUrl("trending", page), headers)
+    override fun popularAnimeUrl(page: Int): String = pageUrl("trending", page)
 
     override fun popularAnimeSelector() = "div.content article.item.tvshows > .poster, div.content article.item.movies > .poster"
 
     override fun popularAnimeNextPageSelector() = latestUpdatesNextPageSelector()
 
-    override fun popularAnimeParse(response: Response): AnimesPage = super.popularAnimeParse(response).also {
+    override fun popularAnimeParse(document: Document): AnimesPage = super.popularAnimeParse(document).also {
         debug("popular items=${it.animes.size}")
     }
 
-    override fun latestUpdatesRequest(page: Int) = catalogRequest(page)
+    override fun latestUpdatesUrl(page: Int): String = catalogUrl(page)
 
     override fun latestUpdatesSelector() = ".result-item .image a:has(.tvshows), .result-item .image a:has(.movies)"
 
     override fun latestUpdatesNextPageSelector() = ".pagination a:has(#nextpagination), .resppages a:has(.fa-chevron-right)"
 
-    override fun latestUpdatesParse(response: Response): AnimesPage = super.latestUpdatesParse(response).also {
+    override fun latestUpdatesParse(document: Document): AnimesPage = super.latestUpdatesParse(document).also {
         debug("latest items=${it.animes.size} next=${it.hasNextPage}")
     }
 
-    override fun searchAnimeRequest(page: Int, query: String, filters: AnimeFilterList): Request {
+    override fun searchAnimeUrl(page: Int, query: String, filters: AnimeFilterList): String {
         if (query.isNotBlank()) {
-            val url = pageUrl("", page).toHttpUrl().newBuilder().addQueryParameter("s", query).build()
-            return GET(url, headers)
+            return pageUrl("", page).toHttpUrl().newBuilder().addQueryParameter("s", query).build().toString()
         }
         val category = filters.firstInstanceOrNull<CategoryFilter>()?.toUriPart().orEmpty()
-        return if (category.isEmpty()) catalogRequest(page) else GET(pageUrl(category, page), headers)
+        return if (category.isEmpty()) catalogUrl(page) else pageUrl(category, page)
     }
 
     // WordPress's public search includes both post types and supports real date ordering.
     // The TV archive and the home widgets are cached/limited independently of this listing.
-    private fun catalogRequest(page: Int) = GET(
-        pageUrl("", page).toHttpUrl().newBuilder()
-            .addQueryParameter("s", "")
-            .addQueryParameter("post_type[]", "tvshows")
-            .addQueryParameter("post_type[]", "movies")
-            .addQueryParameter("orderby", "date")
-            .addQueryParameter("order", "DESC")
-            .build(),
-        headers,
-    )
+    private fun catalogUrl(page: Int): String = pageUrl("", page).toHttpUrl().newBuilder()
+        .addQueryParameter("s", "")
+        .addQueryParameter("post_type[]", "tvshows")
+        .addQueryParameter("post_type[]", "movies")
+        .addQueryParameter("orderby", "date")
+        .addQueryParameter("order", "DESC")
+        .build()
+        .toString()
 
-    override fun searchAnimeParse(response: Response): AnimesPage {
-        val document = response.asJsoup()
-        val selector = if (response.request.url.queryParameter("s") != null) {
+    override fun searchAnimeParse(document: Document): AnimesPage {
+        val selector = if (document.location().toHttpUrlOrNull()?.queryParameter("s") != null) {
             latestUpdatesSelector()
         } else {
             popularAnimeSelector()
@@ -135,8 +129,7 @@ abstract class Aniture : DooPlay() {
         debug("details cover=${!thumbnail_url.isNullOrEmpty()} description=${!description.isNullOrEmpty()} status=$status")
     }
 
-    override fun episodeListParse(response: Response): List<SEpisode> {
-        val document = response.asJsoup()
+    override fun episodeListParse(document: Document): List<SEpisode> {
         val seasons = document.select("#seasons > .se-c")
         val episodes = seasons.flatMap { season ->
             val seasonNumber = season.selectFirst(".se-q .se-t")?.text().orEmpty()
@@ -145,7 +138,7 @@ abstract class Aniture : DooPlay() {
         debug("episodes seasons=${seasons.size} items=${episodes.size}")
         if (episodes.isNotEmpty()) return episodes
         // Only actual movie pages become a single episode, never an empty series.
-        if (response.request.url.pathSegments.firstOrNull() == "filmes") {
+        if (document.location().toHttpUrlOrNull()?.pathSegments?.firstOrNull() == "filmes") {
             return listOf(
                 SEpisode.create().apply {
                     setUrlWithoutDomain(document.location())
@@ -205,7 +198,7 @@ abstract class Aniture : DooPlay() {
         )
     }
 
-    override suspend fun getHosterList(episode: SEpisode): List<Hoster> {
+    override suspend fun fetchHosterList(episode: SEpisode): List<Hoster> {
         val document = client.newCall(GET(baseUrl + episode.url, headers)).awaitSuccess().use { it.asJsoup() }
         val frames = document.select(".source-box:not(#source-player-trailer) .pframe iframe[src]")
             .mapNotNull { it.absUrl("src").toHttpUrlOrNull() }
@@ -264,7 +257,7 @@ abstract class Aniture : DooPlay() {
         return videos.distinctBy { it.videoUrl }.sort().toHosterList()
     }
 
-    override suspend fun getVideoList(hoster: Hoster): List<Video> = hoster.videoList.orEmpty()
+    override suspend fun fetchVideoList(hoster: Hoster): List<Video> = hoster.videoList.orEmpty()
 
     companion object {
         private fun debug(message: String) {

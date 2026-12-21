@@ -7,12 +7,9 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.multisrc.animestream.AnimeStream
-import eu.kanade.tachiyomi.network.GET
 import keiyoushi.network.get
 import keiyoushi.utils.useAsJsoup
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.Request
-import okhttp3.Response
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 
@@ -34,13 +31,13 @@ class AnimeIto : AnimeStream() {
     )
 
     // ============================ Requests ================================
-    override fun popularAnimeRequest(page: Int) = GET("$animeListUrl/?order=popular&page=$page", headers)
+    override fun popularAnimeUrl(page: Int): String = "$animeListUrl/?order=popular&page=$page"
 
-    override fun latestUpdatesRequest(page: Int) = GET("$animeListUrl/?order=update&page=$page", headers)
+    override fun latestUpdatesUrl(page: Int): String = "$animeListUrl/?order=update&page=$page"
 
-    override fun searchAnimeRequest(page: Int, query: String, filters: AnimeFilterList): Request {
+    override fun searchAnimeUrl(page: Int, query: String, filters: AnimeFilterList): String {
         if (query.isNotBlank()) {
-            return GET("$baseUrl/page/$page/?s=$query", headers)
+            return "$baseUrl/page/$page/?s=$query"
         }
 
         val url = "$animeListUrl/".toHttpUrl().newBuilder()
@@ -73,7 +70,7 @@ class AnimeIto : AnimeStream() {
             }
         }
 
-        return GET(url.build(), headers)
+        return url.build().toString()
     }
 
     // ============================ Selectors ===============================
@@ -130,12 +127,11 @@ class AnimeIto : AnimeStream() {
 
     override fun videoListSelector() = "ul.tabs_videos li"
 
-    override suspend fun getHosterList(episode: SEpisode): List<Hoster> = client.get(baseUrl + episode.url)
-        .use(::hosterListParse)
+    override suspend fun fetchHosterList(episode: SEpisode): List<Hoster> = hosterListParse(client.get(baseUrl + episode.url).useAsJsoup())
 
-    override fun hosterListParse(response: Response): List<Hoster> {
-        val episodeUrl = response.request.url.toString()
-        return response.useAsJsoup().select(videoListSelector()).map { element ->
+    override fun hosterListParse(document: Document): List<Hoster> {
+        val episodeUrl = document.location()
+        return document.select(videoListSelector()).map { element ->
             Hoster(
                 hosterUrl = episodeUrl,
                 hosterName = element.text(),
@@ -144,18 +140,9 @@ class AnimeIto : AnimeStream() {
         }
     }
 
-    override suspend fun getVideoList(hoster: Hoster): List<Video> {
+    override suspend fun fetchVideoList(hoster: Hoster): List<Video> {
         val url = getHosterUrl(hoster.internalData)
         return getVideoList(url, hoster.hosterName, hoster.hosterUrl)
-    }
-
-    override suspend fun getHosterUrl(element: Element): String {
-        val encodedData = element.attr("value").ifBlank { element.attr("data-src") }
-        if (encodedData.isBlank()) {
-            return element.selectFirst("iframe")?.attr("src").orEmpty()
-        }
-
-        return getHosterUrl(encodedData)
     }
 
     private val animeitoExtractor by lazy { AnimeItoExtractor(client, headers) }

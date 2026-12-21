@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.util.asJsoup
 import keiyoushi.annotation.Source
+import keiyoushi.source.model.SAnimeUpdate
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.tryParse
@@ -26,8 +27,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.Response
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -42,52 +44,50 @@ abstract class AnimeXHD : DooPlay() {
     override val prefQualityEntries = arrayOf("Maior disponível", "1080p", "720p", "480p", "360p")
     override fun headersBuilder() = super.headersBuilder().set("Referer", "$baseUrl/")
 
-    override fun popularAnimeRequest(page: Int) = GET(pageUrl("trending", page), headers)
+    override fun popularAnimeUrl(page: Int): String = pageUrl("trending", page)
     override fun popularAnimeSelector() = "div.content article.item.tvshows > .poster, div.content article.item.movies > .poster"
     override fun popularAnimeNextPageSelector() = ".pagination a:has(#nextpagination), .resppages a:has(.fa-chevron-right)"
     override fun latestUpdatesNextPageSelector() = popularAnimeNextPageSelector()
     override fun searchAnimeNextPageSelector() = popularAnimeNextPageSelector()
     override fun latestUpdatesSelector() = ".result-item .image a:has(.tvshows), .result-item .image a:has(.movies)"
-    override fun latestUpdatesRequest(page: Int) = catalogRequest(page)
+    override fun latestUpdatesUrl(page: Int): String = catalogUrl(page)
 
-    override fun popularAnimeParse(response: Response) = super.popularAnimeParse(response).also {
+    override fun popularAnimeParse(document: Document) = super.popularAnimeParse(document).also {
         debug("popular items=${it.animes.size} next=${it.hasNextPage}")
     }
-    override fun latestUpdatesParse(response: Response) = super.latestUpdatesParse(response).also {
+    override fun latestUpdatesParse(document: Document) = super.latestUpdatesParse(document).also {
         debug("latest items=${it.animes.size} next=${it.hasNextPage}")
     }
 
     private fun pageUrl(path: String, page: Int) = "$baseUrl/${path.trim('/').let { if (it.isEmpty()) "" else "$it/" }}${if (page > 1) "page/$page/" else ""}"
-    private fun catalogRequest(page: Int, query: String = "") = GET(
-        pageUrl("", page).toHttpUrl().newBuilder()
-            .addQueryParameter("s", query)
-            .addQueryParameter("post_type[]", "tvshows")
-            .addQueryParameter("post_type[]", "movies")
-            .addQueryParameter("orderby", "date")
-            .addQueryParameter("order", "DESC").build(),
-        headers,
-    )
+    private fun catalogUrl(page: Int, query: String = ""): String = pageUrl("", page).toHttpUrl().newBuilder()
+        .addQueryParameter("s", query)
+        .addQueryParameter("post_type[]", "tvshows")
+        .addQueryParameter("post_type[]", "movies")
+        .addQueryParameter("orderby", "date")
+        .addQueryParameter("order", "DESC")
+        .build()
+        .toString()
 
     override suspend fun getSearchAnime(page: Int, query: String, filters: AnimeFilterList): AnimesPage {
         if (query.startsWith("https://") || query.startsWith(PREFIX_SEARCH)) {
             val url = if (query.startsWith(PREFIX_SEARCH)) "$baseUrl/${query.removePrefix(PREFIX_SEARCH)}" else query
             require(url.toHttpUrl().host == baseUrl.toHttpUrl().host)
             val anime = SAnime.create().apply { setUrlWithoutDomain(url) }
-            return AnimesPage(listOf(getAnimeDetails(anime)), false)
+            return AnimesPage(listOf(fetchAnimeUpdate(anime, emptyList(), fetchDetails = true, fetchEpisodes = false).anime), false)
         }
         return super.getSearchAnime(page, query, filters)
     }
 
-    override fun searchAnimeRequest(page: Int, query: String, filters: AnimeFilterList): okhttp3.Request {
-        if (query.isNotBlank()) return catalogRequest(page, query)
+    override fun searchAnimeUrl(page: Int, query: String, filters: AnimeFilterList): String {
+        if (query.isNotBlank()) return catalogUrl(page, query)
         val path = filters.firstInstanceOrNull<ListingFilter>()?.toUriPart().orEmpty()
-        return if (path.isBlank()) catalogRequest(page) else GET(pageUrl(path, page), headers)
+        return if (path.isBlank()) catalogUrl(page) else pageUrl(path, page)
     }
 
-    override fun searchAnimeParse(response: Response): AnimesPage {
-        val doc = response.asJsoup()
-        val selector = if (response.request.url.queryParameter("s") != null) latestUpdatesSelector() else popularAnimeSelector()
-        return AnimesPage(doc.select(selector).map(::popularAnimeFromElement).distinctBy { it.url }, doc.selectFirst(popularAnimeNextPageSelector()) != null)
+    override fun searchAnimeParse(document: Document): AnimesPage {
+        val selector = if (document.location().toHttpUrlOrNull()?.queryParameter("s") != null) latestUpdatesSelector() else popularAnimeSelector()
+        return AnimesPage(document.select(selector).map(::popularAnimeFromElement).distinctBy { it.url }, document.selectFirst(popularAnimeNextPageSelector()) != null)
             .also { debug("search items=${it.animes.size} next=${it.hasNextPage}") }
     }
 
@@ -135,45 +135,59 @@ abstract class AnimeXHD : DooPlay() {
     )
     private class ListingFilter(values: Array<Pair<String, String>>) : UriPartFilter("Listagem", values)
 
-    override fun animeDetailsRequest(anime: SAnime): okhttp3.Request {
-        val url = baseUrl.toHttpUrl().resolve(anime.url)!!
-        val type = if (url.pathSegments.first() == "filmes") "movies" else "tvshows"
-        return GET(
-            "$baseUrl/wp-json/wp/v2/$type".toHttpUrl().newBuilder()
+    override suspend fun fetchAnimeUpdate(
+        anime: SAnime,
+        episodes: List<SEpisode>,
+        fetchDetails: Boolean,
+        fetchEpisodes: Boolean,
+    ): SAnimeUpdate {
+        if (!fetchDetails && !fetchEpisodes) return SAnimeUpdate(anime, episodes)
+        val updatedAnime = if (fetchDetails) {
+            val url = baseUrl.toHttpUrl().resolve(anime.url)!!
+            val type = if (url.pathSegments.first() == "filmes") "movies" else "tvshows"
+            val apiUrl = "$baseUrl/wp-json/wp/v2/$type".toHttpUrl().newBuilder()
                 .addQueryParameter("slug", url.pathSegments.filter(String::isNotEmpty).last())
                 .addQueryParameter("_embed", "wp:term,wp:featuredmedia")
-                .addQueryParameter("_fields", "link,title,content,_links,_embedded").build(),
-            headers,
-        )
-    }
-    override fun animeDetailsParse(response: Response): SAnime {
-        val entry = response.parseAs<List<Entry>>().firstOrNull() ?: error("Obra não encontrada na API")
-        val metadata = entry.embedded.terms.flatten()
-        return SAnime.create().apply {
-            setUrlWithoutDomain(entry.link)
-            title = Jsoup.parse(entry.title.rendered).text()
-            thumbnail_url = entry.embedded.media.firstOrNull()?.sourceUrl
-            genre = metadata.filter { it.taxonomy == "genres" || it.taxonomy == "post_tag" }.joinToString { Jsoup.parse(it.name).text() }
-            description = Jsoup.parse(entry.content.rendered).select("p").eachText().joinToString("\n\n")
-            metadata.firstOrNull { it.taxonomy == "dtyear" }?.let { description += "\n\nAno: ${it.name}" }
-            status = SAnime.UNKNOWN
-            debug("details cover=${thumbnail_url != null} terms=${metadata.size}")
+                .addQueryParameter("_fields", "link,title,content,_links,_embedded")
+                .build()
+            val entry = client.newCall(GET(apiUrl, headers)).awaitSuccess()
+                .parseAs<List<Entry>>().firstOrNull()
+                ?: error("Obra não encontrada na API")
+            val metadata = entry.embedded.terms.flatten()
+            SAnime.create().apply {
+                setUrlWithoutDomain(entry.link)
+                title = Jsoup.parse(entry.title.rendered).text()
+                thumbnail_url = entry.embedded.media.firstOrNull()?.sourceUrl
+                genre = metadata.filter { it.taxonomy == "genres" || it.taxonomy == "post_tag" }.joinToString { Jsoup.parse(it.name).text() }
+                description = Jsoup.parse(entry.content.rendered).select("p").eachText().joinToString("\n\n")
+                metadata.firstOrNull { it.taxonomy == "dtyear" }?.let { description += "\n\nAno: ${it.name}" }
+                status = SAnime.UNKNOWN
+                debug("details cover=${thumbnail_url != null} terms=${metadata.size}")
+            }
+        } else {
+            anime
         }
+        val updatedEpisodes = if (fetchEpisodes) {
+            val doc = getRealAnimeDoc(client.newCall(GET(getAnimeUrl(anime), headers)).awaitSuccess().asJsoup())
+            episodeListParse(doc)
+        } else {
+            episodes
+        }
+        return SAnimeUpdate(updatedAnime, updatedEpisodes)
     }
 
-    override fun episodeListParse(response: Response): List<SEpisode> {
-        val doc = response.asJsoup()
-        if (response.request.url.pathSegments.first() == "filmes") {
+    override fun episodeListParse(document: Document): List<SEpisode> {
+        if (document.location().toHttpUrlOrNull()?.pathSegments?.firstOrNull() == "filmes") {
             return listOf(
                 SEpisode.create().apply {
-                    setUrlWithoutDomain(doc.location())
+                    setUrlWithoutDomain(document.location())
                     name = "Filme"
                     episode_number = 1F
-                    date_upload = parseDate(doc.selectFirst(".sheader .date")?.text())
+                    date_upload = parseDate(document.selectFirst(".sheader .date")?.text())
                 },
             )
         }
-        val seasons = doc.select("#seasons > .se-c")
+        val seasons = document.select("#seasons > .se-c")
         return seasons.flatMap { season ->
             val number = season.selectFirst(".se-q .se-t")?.text().orEmpty()
             season.select("ul.episodios > li:has(.episodiotitle a)").map { episodeFromElement(it, number) }
@@ -191,7 +205,7 @@ abstract class AnimeXHD : DooPlay() {
     private fun parseDate(text: String?) = synchronized(dateFormat) { dateFormat.tryParse(text?.replace(".", "")) }
 
     private val myEmbed by lazy { MyEmbedExtractor(client, headers) }
-    override suspend fun getHosterList(episode: SEpisode): List<Hoster> {
+    override suspend fun fetchHosterList(episode: SEpisode): List<Hoster> {
         val episodeUrl = if (episode.url.startsWith("http")) episode.url else baseUrl + episode.url
         val doc = client.newCall(GET(episodeUrl, headers)).awaitSuccess().asJsoup()
         val frames = doc.select(".source-box iframe[src]").map { it.absUrl("src") }.distinct()
@@ -201,7 +215,7 @@ abstract class AnimeXHD : DooPlay() {
         return videos.distinctBy { it.videoUrl }.sortVideos().toHosterList()
     }
 
-    override suspend fun getVideoList(hoster: Hoster): List<Video> = hoster.videoList.orEmpty().sortVideos()
+    override suspend fun fetchVideoList(hoster: Hoster): List<Video> = hoster.videoList.orEmpty().sortVideos()
 
     override fun List<Video>.sortVideos(): List<Video> {
         val preferred = preferences.getString(prefQualityKey, prefQualityDefault).orEmpty()

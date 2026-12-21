@@ -1,20 +1,13 @@
 package eu.kanade.tachiyomi.animeextension.pt.betteranimeio
 
-import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.multisrc.dooplay.DooPlay
-import eu.kanade.tachiyomi.network.GET
-import eu.kanade.tachiyomi.network.awaitSuccess
 import keiyoushi.annotation.Source
+import keiyoushi.network.get
 import keiyoushi.utils.bodyString
-import keiyoushi.utils.parseAs
-import keiyoushi.utils.useAsJsoup
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
+import okhttp3.CacheControl
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.Request
 import org.jsoup.nodes.Element
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -28,12 +21,12 @@ abstract class BetterAnimeIo : DooPlay() {
     // ============================== Popular ===============================
     override fun popularAnimeSelector() = "div#featured-titles article.item div.poster"
 
-    override fun popularAnimeRequest(page: Int): Request = GET(contentUrl, headers)
+    override fun popularAnimeUrl(page: Int) = contentUrl
 
     // =============================== Latest ===============================
     override fun latestUpdatesSelector() = "div#archive-content article.item div.poster"
 
-    override fun latestUpdatesRequest(page: Int): Request = GET("$contentUrl/page/$page", headers)
+    override fun latestUpdatesUrl(page: Int) = "$contentUrl/page/$page"
 
     // ============================== Episodes ==============================
     override fun getSeasonEpisodes(season: Element): List<SEpisode> {
@@ -67,64 +60,40 @@ abstract class BetterAnimeIo : DooPlay() {
     }
 
     // ============================== Filters ===============================
-    override fun genresListRequest(): Request = GET("$baseUrl/episodios/", headers)
+    override fun genresListUrl() = "$baseUrl/episodios/"
 
     override fun genresListSelector() = "nav.genres ul.genres li a"
 
     // ============================ Video Links =============================
-    override suspend fun getHosterList(episode: SEpisode): List<Hoster> {
-        val document = client.newCall(GET(baseUrl + episode.url, headers))
-            .awaitSuccess()
-            .useAsJsoup()
-        val players = document.select("ul#playeroptionsul li")
-        return players.mapIndexedNotNull { index, player ->
-            val payload = PlayerOptionPayload(
-                type = player.attr("data-type"),
-                post = player.attr("data-post"),
-                nume = player.attr("data-nume"),
-            )
-            if (payload.post.isBlank() || payload.nume.isBlank()) return@mapIndexedNotNull null
-            val hosterName = player.selectFirst("span.title")?.text()?.trim()
-                ?.takeIf(String::isNotBlank) ?: "Player ${index + 1}"
-            Hoster(
-                hosterUrl = baseUrl + episode.url,
-                hosterName = hosterName,
-                internalData = Json.encodeToString(payload),
-            )
-        }
-    }
+    override val playerOptionSelector = "ul#playeroptionsul li"
 
-    override suspend fun getVideoList(hoster: Hoster): List<Video> {
-        val payload = hoster.internalData.parseAs<PlayerOptionPayload>()
-        val url = getPlayerUrl(payload)
+    override suspend fun playerVideoList(player: Element, name: String, pageUrl: String): List<Video> {
+        val url = getPlayerUrl(player)
         if (url.isEmpty()) return emptyList()
 
         return when {
             "jwplayer?source=" in url || "jwplayer/?source=" in url -> {
                 val encodedSource = url.toHttpUrl().queryParameter("source") ?: return emptyList()
-                extractor.extractVideosFromApi(encodedSource).sortVideos()
+                extractor.extractVideosFromApi(encodedSource)
             }
             else -> emptyList()
         }
     }
 
-    private suspend fun getPlayerUrl(payload: PlayerOptionPayload): String = try {
-        client.newCall(GET("$baseUrl/wp-json/dooplayer/v2/${payload.post}/${payload.type}/${payload.nume}", headers))
-            .awaitSuccess()
-            .bodyString()
-            .substringAfter("\"embed_url\":\"")
-            .substringBefore("\",")
-            .replace("\\", "")
-    } catch (_: Exception) {
-        ""
+    override suspend fun getPlayerUrl(player: Element): String {
+        val type = player.attr("data-type")
+        val id = player.attr("data-post")
+        val num = player.attr("data-nume")
+        return try {
+            client.get("$baseUrl/wp-json/dooplayer/v2/$id/$type/$num", CacheControl.FORCE_NETWORK)
+                .bodyString()
+                .substringAfter("\"embed_url\":\"")
+                .substringBefore("\",")
+                .replace("\\", "")
+        } catch (_: Exception) {
+            ""
+        }
     }
-
-    @Serializable
-    data class PlayerOptionPayload(
-        val type: String,
-        val post: String,
-        val nume: String,
-    )
 
     // ============================= Utilities ==============================
     override val prefQualityValues = arrayOf("360p", "720p", "1080p")

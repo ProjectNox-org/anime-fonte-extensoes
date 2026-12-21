@@ -3591,6 +3591,13 @@ def main() -> None:
             set_github_output("should_pulse", "false")
             print_observability_footer("NO_CHANGES", "FAILURE", "INCONCLUSIVE")
             sys.exit(1)
+        state = load_sync_state()
+        if state.get("publication_block"):
+            state["publication_block"] = None
+            save_sync_state(state)
+            print("Cleared resolved publication_block (catalog is up to date).")
+            if args.push:
+                commit_state_only("chore(sync): clear resolved publication block", push=False)
         print("No upstream changes to apply.")
         set_github_output("should_pulse", "false")
         if args.push:

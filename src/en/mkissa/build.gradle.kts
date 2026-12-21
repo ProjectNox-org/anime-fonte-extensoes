@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "MKissa"
-    versionCode = 86
+    versionCode = 87
     contentWarning = ContentWarning.MIXED
     libVersion = "16"
 

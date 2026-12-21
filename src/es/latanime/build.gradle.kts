@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "Latanime"
-    versionCode = 59
+    versionCode = 60
     contentWarning = ContentWarning.MIXED
     libVersion = "16"
 

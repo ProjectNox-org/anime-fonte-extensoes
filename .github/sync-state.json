@@ -7,13 +7,13 @@
   "sync_status": "VALIDATED",
   "blocked_candidate": null,
   "publication_block": {
-    "code_sha": "7df9b61b31dc80afd6d3aeb3acca50b135c3f0f6",
-    "local_head": "d78bb538c845ab747756c57ac2e97fde3626c2f0",
-    "run_id": 50774440910,
-    "failure_type": "TRANSIENT_BUILD_FAILURE",
-    "cause": "Transient CI failure persisted after 17 attempts: Transient network failure in job Build extensions (3)",
-    "attempts": 18,
-    "recorded_at": "2026-12-21T11:44:45.856231+00:00"
+    "code_sha": "1e45aacd0be476e3caa42b776a69f525cd899abc",
+    "local_head": "1e45aacd0be476e3caa42b776a69f525cd899abc",
+    "run_id": 50793944440,
+    "failure_type": "DETERMINISTIC_BUILD_FAILURE",
+    "cause": "Deterministic failure (DETERMINISTIC_COMPILATION_ERROR) in job Build extensions (1)",
+    "attempts": 1,
+    "recorded_at": "2026-12-21T11:56:22.990582+00:00"
   },
   "ptbr_upstream_updates": {}
 }

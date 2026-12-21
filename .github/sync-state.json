@@ -1,20 +1,11 @@
 {
-  "upstream_sha": "65f448bd39cb2c698ad62fdc9bf77511a8e53f91",
-  "last_validated_upstream_sha": "65f448bd39cb2c698ad62fdc9bf77511a8e53f91",
+  "upstream_sha": "b3e2fb51055fdcfdadd5ab43a31798536fb7809f",
+  "last_validated_upstream_sha": "b3e2fb51055fdcfdadd5ab43a31798536fb7809f",
   "upstream_branch": "master",
-  "synced_at": "2026-12-21T08:58:42.028028+00:00",
-  "base_sha": "c21253c16b4de171d2aedb417faa4ff6b917e9fd",
+  "synced_at": "2026-12-21T09:12:21.292510+00:00",
+  "base_sha": "65f448bd39cb2c698ad62fdc9bf77511a8e53f91",
   "sync_status": "VALIDATED",
   "blocked_candidate": null,
-  "publication_block": {
-    "code_sha": "84bef6b89ca4977dbd01ac5e123ce07917b02b3a",
-    "local_head": "84bef6b89ca4977dbd01ac5e123ce07917b02b3a",
-    "run_id": 50765246079,
-    "failure_type": "TRANSIENT_BUILD_FAILURE",
-    "cause": "Transient network failure in job Build extensions (6)",
-    "attempts": 1,
-    "recorded_at": "2026-12-21T09:05:58.436952+00:00",
-    "next_retry_at": "2026-12-21T09:10:58.436952+00:00"
-  },
+  "publication_block": null,
   "ptbr_upstream_updates": {}
 }

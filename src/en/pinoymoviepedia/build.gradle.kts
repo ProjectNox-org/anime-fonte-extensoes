@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "PinoyMoviePedia"
-    versionCode = 11
+    versionCode = 9
     contentWarning = ContentWarning.NSFW
     libVersion = "16"
     theme = "dooplay"

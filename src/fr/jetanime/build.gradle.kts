@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "JetAnime"
-    versionCode = 27
+    versionCode = 26
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
     theme = "dooplay"
@@ -18,6 +18,7 @@ yuzono {
 }
 
 dependencies {
+    implementation(project(":lib:filemoonextractor"))
     implementation(project(":lib:unpacker"))
     implementation(project(":lib:playlistutils"))
 }

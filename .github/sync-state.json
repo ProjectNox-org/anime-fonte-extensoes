@@ -1,19 +1,52 @@
 {
-  "upstream_sha": "18d3fbb3e2af0835645369bdb0766346bb53da00",
-  "last_validated_upstream_sha": "18d3fbb3e2af0835645369bdb0766346bb53da00",
+  "upstream_sha": "b549368e0481de15c18b7bf47fe753ecf4f02115",
+  "last_validated_upstream_sha": "b549368e0481de15c18b7bf47fe753ecf4f02115",
   "upstream_branch": "master",
-  "synced_at": "2026-12-21T03:03:19.731267+00:00",
-  "base_sha": "cbe5dd4493fb08409426be7706942c92a2877194",
+  "synced_at": "2026-12-21T04:01:26.763074+00:00",
+  "base_sha": "18d3fbb3e2af0835645369bdb0766346bb53da00",
   "sync_status": "VALIDATED",
   "blocked_candidate": null,
-  "publication_block": {
-    "code_sha": "d5be06976f87a0c9843981e5170d564746132866",
-    "local_head": "1b7e4ae2bd057f699633c7a26f755c35a83d7161",
-    "run_id": 50719307485,
-    "failure_type": "TRANSIENT_BUILD_FAILURE",
-    "cause": "Transient CI failure persisted after 3 attempts: Transient network failure in job Build extensions (1)",
-    "attempts": 4,
-    "recorded_at": "2026-12-21T03:35:19.621938+00:00"
-  },
-  "ptbr_upstream_updates": {}
+  "publication_block": null,
+  "ptbr_upstream_updates": {
+    "src/pt/animeq": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b549368e04",
+      "reason": "3-way conflict in src/pt/animeq/src/eu/kanade/tachiyomi/animeextension/pt/animeq/AnimeQ.kt",
+      "files": [
+        "src/pt/animeq/src/eu/kanade/tachiyomi/animeextension/pt/animeq/AnimeQ.kt"
+      ]
+    },
+    "src/pt/animesonlinecc": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b549368e04",
+      "reason": "3-way conflict in src/pt/animesonlinecc/src/eu/kanade/tachiyomi/animeextension/pt/animesonlinecc/AnimesOnlineCC.kt",
+      "files": [
+        "src/pt/animesonlinecc/src/eu/kanade/tachiyomi/animeextension/pt/animesonlinecc/AnimesOnlineCC.kt"
+      ]
+    },
+    "src/pt/animesonlinecloud": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b549368e04",
+      "reason": "3-way conflict in src/pt/animesonlinecloud/src/eu/kanade/tachiyomi/animeextension/pt/animesonlinecloud/AnimesOnlineCloud.kt",
+      "files": [
+        "src/pt/animesonlinecloud/src/eu/kanade/tachiyomi/animeextension/pt/animesonlinecloud/AnimesOnlineCloud.kt"
+      ]
+    },
+    "src/pt/betteranimeio": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b549368e04",
+      "reason": "3-way conflict in src/pt/betteranimeio/src/eu/kanade/tachiyomi/animeextension/pt/betteranimeio/BetterAnimeIo.kt",
+      "files": [
+        "src/pt/betteranimeio/src/eu/kanade/tachiyomi/animeextension/pt/betteranimeio/BetterAnimeIo.kt"
+      ]
+    },
+    "src/pt/pifansubs": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "b549368e04",
+      "reason": "3-way conflict in src/pt/pifansubs/src/eu/kanade/tachiyomi/animeextension/pt/pifansubs/PiFansubs.kt",
+      "files": [
+        "src/pt/pifansubs/src/eu/kanade/tachiyomi/animeextension/pt/pifansubs/PiFansubs.kt"
+      ]
+    }
+  }
 }

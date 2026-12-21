@@ -8,13 +8,13 @@
   "blocked_candidate": null,
   "publication_block": {
     "code_sha": "754f07ccebf399eb5aa22092e76da8479d420c50",
-    "local_head": "754f07ccebf399eb5aa22092e76da8479d420c50",
-    "run_id": 50725180352,
+    "local_head": "7e35820469e9044c23ea82101e60c95283dd5bac",
+    "run_id": 50725892415,
     "failure_type": "TRANSIENT_BUILD_FAILURE",
     "cause": "Transient network failure in job Build extensions (2)",
-    "attempts": 1,
-    "recorded_at": "2026-12-21T04:08:19.132240+00:00",
-    "next_retry_at": "2026-12-21T04:13:19.132240+00:00"
+    "attempts": 2,
+    "recorded_at": "2026-12-21T04:14:40.927381+00:00",
+    "next_retry_at": "2026-12-21T04:24:40.927381+00:00"
   },
   "ptbr_upstream_updates": {
     "src/pt/animeq": {

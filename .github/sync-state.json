@@ -1,19 +1,11 @@
 {
-  "upstream_sha": "0dc536b3c5eeade9eda5ca4453abf12a4053fd8c",
-  "last_validated_upstream_sha": "0dc536b3c5eeade9eda5ca4453abf12a4053fd8c",
+  "upstream_sha": "e104522ddd28164ebba5de61f41a8e8d4cdea3a2",
+  "last_validated_upstream_sha": "e104522ddd28164ebba5de61f41a8e8d4cdea3a2",
   "upstream_branch": "master",
-  "synced_at": "2026-12-20T21:42:19.225736+00:00",
-  "base_sha": "35684b5524eb8653828669ba3a94dc50e74654ec",
+  "synced_at": "2026-12-21T00:26:23.676614+00:00",
+  "base_sha": "0dc536b3c5eeade9eda5ca4453abf12a4053fd8c",
   "sync_status": "VALIDATED",
   "blocked_candidate": null,
-  "publication_block": {
-    "code_sha": "fc23ff34585b1e589121533f4db78da9e25aad56",
-    "local_head": "a810c6e77b301e2b724a37ad38358292f2cc2d23",
-    "run_id": 50684480449,
-    "failure_type": "TRANSIENT_BUILD_FAILURE",
-    "cause": "Transient CI failure persisted after 11 attempts: Transient network failure in job Build extensions (2)",
-    "attempts": 12,
-    "recorded_at": "2026-12-20T23:40:44.419394+00:00"
-  },
+  "publication_block": null,
   "ptbr_upstream_updates": {}
 }

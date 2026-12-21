@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "LMAnime"
-    versionCode = 28
+    versionCode = 27
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
     theme = "animestream"

@@ -1,20 +1,20 @@
 {
-  "upstream_sha": "4192e3e012d9af8864308ac17de773675ed9f8d7",
-  "last_validated_upstream_sha": "4192e3e012d9af8864308ac17de773675ed9f8d7",
+  "upstream_sha": "cbe5dd4493fb08409426be7706942c92a2877194",
+  "last_validated_upstream_sha": "cbe5dd4493fb08409426be7706942c92a2877194",
   "upstream_branch": "master",
-  "synced_at": "2026-12-21T01:18:32.888277+00:00",
-  "base_sha": "e104522ddd28164ebba5de61f41a8e8d4cdea3a2",
+  "synced_at": "2026-12-21T02:31:12.138948+00:00",
+  "base_sha": "4192e3e012d9af8864308ac17de773675ed9f8d7",
   "sync_status": "VALIDATED",
   "blocked_candidate": null,
-  "publication_block": {
-    "code_sha": "5e5e66c97aeb7499e296cfc5f227e435add1d06f",
-    "local_head": "51dced187244659b6a7be8486168a1b23ba94fcd",
-    "run_id": 50707423886,
-    "failure_type": "TRANSIENT_BUILD_FAILURE",
-    "cause": "Transient network failure in job Build extensions (6)",
-    "attempts": 2,
-    "recorded_at": "2026-12-21T01:32:05.315148+00:00",
-    "next_retry_at": "2026-12-21T01:42:05.315148+00:00"
-  },
-  "ptbr_upstream_updates": {}
+  "publication_block": null,
+  "ptbr_upstream_updates": {
+    "src/pt/smartanimes": {
+      "status": "NEEDS_LIB16_PORT",
+      "upstream_sha": "cbe5dd4493",
+      "reason": "3-way conflict in src/pt/smartanimes/src/eu/kanade/tachiyomi/animeextension/pt/smartanimes/SmartAnimes.kt",
+      "files": [
+        "src/pt/smartanimes/src/eu/kanade/tachiyomi/animeextension/pt/smartanimes/SmartAnimes.kt"
+      ]
+    }
+  }
 }

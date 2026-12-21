@@ -8,13 +8,13 @@
   "blocked_candidate": null,
   "publication_block": {
     "code_sha": "d5be06976f87a0c9843981e5170d564746132866",
-    "local_head": "a427364d2d0a474b6cc761dad246a652d3db28a9",
+    "local_head": "e02c75d2309da52ef438c14fa3919341c8e839a3",
     "run_id": 50719307485,
     "failure_type": "TRANSIENT_BUILD_FAILURE",
     "cause": "Transient network failure in job Build extensions (1)",
-    "attempts": 2,
-    "recorded_at": "2026-12-21T03:16:58.933673+00:00",
-    "next_retry_at": "2026-12-21T03:26:58.933673+00:00"
+    "attempts": 3,
+    "recorded_at": "2026-12-21T03:29:20.727249+00:00",
+    "next_retry_at": "2026-12-21T03:44:20.727249+00:00"
   },
   "ptbr_upstream_updates": {}
 }

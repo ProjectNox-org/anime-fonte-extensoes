@@ -8,13 +8,13 @@
   "blocked_candidate": null,
   "publication_block": {
     "code_sha": "f9f0e0206ffa849a61b3808b14238acc43d4f118",
-    "local_head": "f474e8e7949cd34d38cb2758e42548ff0ce459d3",
+    "local_head": "9ec827c8c2c6ff979ae3497e59bf73476d8ed60f",
     "run_id": 50715667579,
     "failure_type": "TRANSIENT_BUILD_FAILURE",
     "cause": "Transient network failure in job Build extensions (1)",
-    "attempts": 2,
-    "recorded_at": "2026-12-21T02:44:37.764527+00:00",
-    "next_retry_at": "2026-12-21T02:54:37.764527+00:00"
+    "attempts": 3,
+    "recorded_at": "2026-12-21T02:56:52.641754+00:00",
+    "next_retry_at": "2026-12-21T03:11:52.641754+00:00"
   },
   "ptbr_upstream_updates": {
     "src/pt/smartanimes": {

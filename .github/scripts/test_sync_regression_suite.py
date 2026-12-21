@@ -905,5 +905,48 @@ class SyncRegressionSuiteTest(unittest.TestCase):
         self.assertEqual(ptbr_updates["src/pt/conflicted"]["status"], "NEEDS_LIB16_PORT")
 
 
+class TestClassifyGradleFailure(unittest.TestCase):
+    """Ensure echoed bash retry commands never mask deterministic compilation failures."""
+
+    def test_actions_echo_with_compile_error_is_deterministic(self):
+        log = (
+            'Build extensions (3)\tUNKNOWN STEP\t2026-12-21T09:54:08.3095478Z '
+            '\x1b[36;1m  if [ "$attempt" -eq 1 ] && grep -q -E '
+            '"Received status code (429|500|502|503|504)|Connection reset|Read timed out" "$GRADLE_LOG"; then\x1b[0m\n'
+            'Build extensions (3)\tUNKNOWN STEP\t2026-12-21T09:55:57.6552018Z '
+            '> Task :src:pt:animeshd:compileReleaseKotlin FAILED\n'
+            'Build extensions (3)\tUNKNOWN STEP\t2026-12-21T09:55:58.9474782Z '
+            '   > Compilation error. See log for more details\n'
+        )
+        self.assertEqual(sync.classify_gradle_failure(log), "DETERMINISTIC_COMPILATION_ERROR")
+
+    def test_actions_echo_with_kotlin_error_line_only_is_deterministic(self):
+        log = (
+            'Build extensions (3)\tUNKNOWN STEP\t2026-12-21T09:54:08.3095478Z '
+            '\x1b[36;1m  if [ "$attempt" -eq 1 ] && grep -q -E '
+            '"Connection reset|Read timed out" "$GRADLE_LOG"; then\x1b[0m\n'
+            'Build extensions (3)\tUNKNOWN STEP\t2026-12-21T09:55:57.6582130Z '
+            "e: file:///home/runner/work/anime-fonte-extensoes/src/pt/startflix/Startflix.kt:75:5 "
+            "'popularAnimeRequest' in 'AniSource' is final and cannot be overridden.\n"
+        )
+        self.assertEqual(sync.classify_gradle_failure(log), "DETERMINISTIC_COMPILATION_ERROR")
+
+    def test_pure_network_error_is_transient(self):
+        log = (
+            "> Could not GET 'https://jitpack.io/com/github/foo/bar/1.0/bar-1.0.pom'.\n"
+            "  > Read timed out\n"
+        )
+        self.assertEqual(sync.classify_gradle_failure(log), "TRANSIENT_NETWORK")
+
+    def test_actions_echo_alone_does_not_trigger_transient(self):
+        log = (
+            'Build extensions (3)\tUNKNOWN STEP\t2026-12-21T09:54:08.3095478Z '
+            '\x1b[36;1m  if [ "$attempt" -eq 1 ] && grep -q -E '
+            '"Connection reset|Read timed out" "$GRADLE_LOG"; then\x1b[0m\n'
+            "BUILD FAILED in 12s\n"
+        )
+        self.assertEqual(sync.classify_gradle_failure(log), "DETERMINISTIC_BUILD_ERROR")
+
+
 if __name__ == "__main__":
     unittest.main()

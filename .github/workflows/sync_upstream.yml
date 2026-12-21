@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
       trigger_source:
-        description: 'Origem do disparo (heartbeat, watchdog, manual)'
+        description: 'Origem do disparo (manual, heartbeat, watchdog)'
         required: false
         default: 'manual'
         type: choice
@@ -18,26 +18,110 @@ on:
           - heartbeat
           - watchdog
   schedule:
-    - cron: "*/15 * * * *"
-    - cron: "0 4 * * *"
-
-concurrency:
-  group: sync-upstream-yuzono
-  cancel-in-progress: false
+    - cron: '*/5 * * * *'
 
 permissions: {}
 
 jobs:
+  check:
+    name: Check Yuzono upstream SHA
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      should_sync: ${{ steps.gate.outputs.should_sync }}
+      upstream_sha: ${{ steps.gate.outputs.upstream_sha }}
+      reason: ${{ steps.gate.outputs.reason }}
+    steps:
+      - name: Compare remote upstream HEAD with sync-state.json
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          FORCE_SYNC: ${{ github.event.inputs.force || 'false' }}
+        run: |
+          set -euo pipefail
+          UPSTREAM_URL="https://github.com/yuzono/anime-extensions.git"
+          REMOTE_SHA=""
+          for attempt in 1 2 3; do
+            if REMOTE_SHA=$(git ls-remote "$UPSTREAM_URL" refs/heads/master 2>/tmp/ls_remote.err | awk 'NR==1{print $1}') && [ -n "$REMOTE_SHA" ]; then
+              break
+            fi
+            echo "Attempt $attempt failed reading upstream HEAD: $(cat /tmp/ls_remote.err || true)"
+            sleep $((attempt * 3))
+          done
+          rm -f /tmp/ls_remote.err
+          if [ -z "$REMOTE_SHA" ]; then
+            echo "::error::Failed to resolve upstream HEAD for $UPSTREAM_URL after 3 attempts."
+            exit 1
+          fi
+          echo "upstream_sha=$REMOTE_SHA" >> "$GITHUB_OUTPUT"
+
+          if [ "$FORCE_SYNC" = "true" ]; then
+            echo "should_sync=true" >> "$GITHUB_OUTPUT"
+            echo "reason=forced" >> "$GITHUB_OUTPUT"
+            echo "### Check: forced sync" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Upstream HEAD: \`$REMOTE_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          STATE_JSON=""
+          for attempt in 1 2 3; do
+            if STATE_JSON=$(gh api "repos/${REPO}/contents/.github/sync-state.json?ref=main" -H "Accept: application/vnd.github.raw" 2>/tmp/state.err); then
+              break
+            fi
+            echo "Attempt $attempt failed reading sync-state.json: $(cat /tmp/state.err || true)"
+            sleep $((attempt * 2))
+          done
+          rm -f /tmp/state.err
+
+          if [ -z "$STATE_JSON" ]; then
+            echo "should_sync=true" >> "$GITHUB_OUTPUT"
+            echo "reason=state_unavailable" >> "$GITHUB_OUTPUT"
+            echo "### Check: state unavailable, falling back to full sync" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          RECORDED_SHA=$(printf '%s' "$STATE_JSON" | jq -r '.upstream_sha // empty')
+          BLOCKED_SHA=$(printf '%s' "$STATE_JSON" | jq -r '.blocked_candidate.upstream_sha // empty')
+
+          if [ "$REMOTE_SHA" = "$RECORDED_SHA" ] || { [ -n "$BLOCKED_SHA" ] && [ "$REMOTE_SHA" = "$BLOCKED_SHA" ]; }; then
+            echo "should_sync=false" >> "$GITHUB_OUTPUT"
+            echo "reason=up_to_date" >> "$GITHUB_OUTPUT"
+            echo "EARLY_EXIT: upstream=$REMOTE_SHA recorded=$RECORDED_SHA blocked=$BLOCKED_SHA"
+            {
+              echo "### Check: up to date (early exit)"
+              echo "- Upstream HEAD: \`$REMOTE_SHA\`"
+              echo "- Recorded SHA: \`${RECORDED_SHA:-none}\`"
+              [ -n "$BLOCKED_SHA" ] && echo "- Blocked candidate SHA: \`$BLOCKED_SHA\`" || true
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "should_sync=true" >> "$GITHUB_OUTPUT"
+            echo "reason=upstream_advanced" >> "$GITHUB_OUTPUT"
+            echo "SYNC_NEEDED: upstream=$REMOTE_SHA recorded=$RECORDED_SHA"
+            {
+              echo "### Check: update detected"
+              echo "- Upstream HEAD: \`$REMOTE_SHA\`"
+              echo "- Recorded SHA: \`${RECORDED_SHA:-none}\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   sync:
     name: Sync Yuzono upstream (Nox-wins)
+    needs: check
+    if: needs.check.outputs.should_sync == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    concurrency:
+      group: sync-upstream-yuzono
+      cancel-in-progress: false
     permissions:
       contents: write
       actions: read
     env:
       GH_TOKEN: ${{ secrets.BOT_PAT }}
-      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - name: Checkout main branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,24 +131,29 @@ jobs:
           token: ${{ secrets.BOT_PAT }}
           persist-credentials: true
 
-      - name: Watchdog guard & mode detection
-        id: guard
-        env:
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          TRIGGER_SOURCE: ${{ github.event.inputs.trigger_source || 'manual' }}
-          CURRENT_RUN_ID: ${{ github.run_id }}
-        run: python .github/scripts/pulse_guard.py --defer-transient watchdog-check
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Check for upstream updates
-        if: steps.guard.conclusion == 'success' && steps.guard.outputs.should_run_sync == 'true'
         id: check_upstream
         env:
-          IS_DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
           FORCE_SYNC: ${{ github.event.inputs.force || 'false' }}
         run: |
+          set -euo pipefail
           git config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"
-          git fetch origin
-          git fetch https://github.com/yuzono/anime-extensions.git master:refs/remotes/upstream/master
+          for attempt in 1 2 3; do
+            if git fetch --prune origin && git fetch --force --no-tags https://github.com/yuzono/anime-extensions.git +refs/heads/master:refs/remotes/upstream/master; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Failed to fetch origin/upstream after 3 attempts."
+              exit 1
+            fi
+            echo "Transient git fetch error (attempt $attempt); retrying in $((attempt * 5))s..."
+            sleep $((attempt * 5))
+          done
 
           if [ "$FORCE_SYNC" = "true" ]; then
             echo "Forced sync via input. Proceeding with sync."
@@ -88,27 +177,21 @@ jobs:
             exit "$CONSISTENCY_EXIT"
           fi
 
-      - name: Configure Git
-        if: steps.guard.conclusion == 'success' && steps.guard.outputs.should_run_sync == 'true' && steps.check_upstream.outputs.has_changes == 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
       - name: Set up Java
-        if: steps.guard.conclusion == 'success' && steps.guard.outputs.should_run_sync == 'true' && steps.check_upstream.outputs.has_changes == 'true'
+        if: steps.check_upstream.outputs.has_changes == 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: 17
           distribution: temurin
 
       - name: Set up Gradle
-        if: steps.guard.conclusion == 'success' && steps.guard.outputs.should_run_sync == 'true' && steps.check_upstream.outputs.has_changes == 'true'
+        if: steps.check_upstream.outputs.has_changes == 'true'
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: false
 
       - name: Test upstream deletion & regression guards
-        if: steps.guard.conclusion == 'success' && steps.guard.outputs.should_run_sync == 'true' && steps.check_upstream.outputs.has_changes == 'true'
+        if: steps.check_upstream.outputs.has_changes == 'true'
         run: |
           python3 -m venv "$RUNNER_TEMP/nox-publish-venv"
           "$RUNNER_TEMP/nox-publish-venv/bin/python" -m pip install -q --require-hashes --only-binary=:all: --requirement .github/scripts/requirements-publish.txt
@@ -118,7 +201,7 @@ jobs:
 
       - name: Sync upstream (Nox-wins)
         id: sync
-        if: steps.guard.conclusion == 'success' && steps.guard.outputs.should_run_sync == 'true' && steps.check_upstream.outputs.has_changes == 'true'
+        if: steps.check_upstream.outputs.has_changes == 'true'
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           FORCE_SYNC: ${{ github.event.inputs.force || 'false' }}
@@ -154,19 +237,13 @@ jobs:
             fi
           done
 
-      - name: Trigger next check (24/7 cloud pulse)
-        if: always() && !cancelled() && steps.guard.conclusion == 'success'
-        continue-on-error: true
-        env:
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          TRIGGER_SOURCE: ${{ github.event.inputs.trigger_source || 'manual' }}
-          CURRENT_RUN_ID: ${{ github.run_id }}
-          RUN_LIST_TOKEN: ${{ github.token }}
-          SYNC_CONCLUSION: ${{ steps.sync.conclusion }}
+      - name: Summary
+        if: always()
         run: |
-          # Back off after a failed sync instead of breaking the 24/7 chain.
-          PULSE_SLEEP=300
-          if [ "$SYNC_CONCLUSION" != "success" ]; then
-            PULSE_SLEEP=900
-          fi
-          python .github/scripts/pulse_guard.py --defer-transient pulse-dispatch --sleep-seconds "$PULSE_SLEEP"
+          {
+            echo "### Sync Upstream (Yuzono)"
+            echo "- Check reason: \`${{ needs.check.outputs.reason }}\`"
+            echo "- Upstream SHA: \`${{ needs.check.outputs.upstream_sha }}\`"
+            echo "- Has changes: \`${{ steps.check_upstream.outputs.has_changes || 'false' }}\`"
+            echo "- Sync conclusion: \`${{ steps.sync.conclusion || 'skipped' }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

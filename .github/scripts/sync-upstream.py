@@ -1924,17 +1924,49 @@ def run_structural_validations() -> list[str]:
     )
 
 
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+_GH_ACTIONS_CMD_ECHO_RE = re.compile(r"\x1b\[36;1m")
+_SHELL_RETRY_ECHO_RE = re.compile(
+    r"^\s*(?:if\s+\[|elif\s+|grep\s+-[a-zA-Z]*q)",
+)
+
+
+def _strip_shell_echoes_and_ansi(output: str) -> str:
+    """Remove ANSI escape codes and echoed shell commands (e.g. GitHub Actions retry grep lines)."""
+    cleaned_lines: list[str] = []
+    for raw_line in output.splitlines():
+        if _GH_ACTIONS_CMD_ECHO_RE.search(raw_line):
+            continue
+        plain = _ANSI_ESCAPE_RE.sub("", raw_line)
+        # Drop tab-prefixed Actions timestamps when checking shell echo heuristics.
+        body = plain.split("\t", 2)[-1]
+        body = re.sub(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s+", "", body)
+        if _SHELL_RETRY_ECHO_RE.match(body) and any(m in body for m in ("Connection reset", "Read timed out", "Received status code")):
+            continue
+        cleaned_lines.append(plain)
+    return "\n".join(cleaned_lines)
+
+
 def classify_gradle_failure(output: str) -> str:
-    """Distinguish transient network/Maven failures from deterministic compilation/config failures."""
-    if any(marker in output for marker in _TRANSIENT_GRADLE_MARKERS):
-        if "Script compilation error" not in output and "Unresolved reference" not in output:
-            return "TRANSIENT_NETWORK"
-    if "Script compilation error" in output:
+    """Distinguish deterministic compilation/script/config failures from transient network failures."""
+    cleaned = _strip_shell_echoes_and_ansi(output)
+    if "Script compilation error" in cleaned:
         return "DETERMINISTIC_SCRIPT_ERROR"
-    if "Unresolved reference" in output or "Compilation error" in output:
+    if (
+        "Unresolved reference" in cleaned
+        or "Compilation error" in cleaned
+        or _KOTLIN_ERROR_RE.search(cleaned)
+        or re.search(r"> Task [^\n]*:(?:compile(?:Release|Debug)Kotlin|spotless\w*)\s+FAILED", cleaned)
+    ):
         return "DETERMINISTIC_COMPILATION_ERROR"
-    if "Project with path" in output or "not found in root project" in output or "Plugin [id:" in output:
+    if (
+        "Project with path" in cleaned
+        or "not found in root project" in cleaned
+        or "Plugin [id:" in cleaned
+    ):
         return "DETERMINISTIC_CONFIG_ERROR"
+    if any(marker in cleaned for marker in _TRANSIENT_GRADLE_MARKERS):
+        return "TRANSIENT_NETWORK"
     return "DETERMINISTIC_BUILD_ERROR"
 
 

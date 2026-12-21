@@ -38,8 +38,10 @@ import java.util.TimeZone
 @Source
 abstract class AnimeXHD : DooPlay() {
     override val fetchGenres = false
-    override val prefQualityKey = "quality_selection"
-    override val prefQualityDefault = "best"
+    override val prefQualityKey: String get() = "quality_selection"
+    override val prefQualityDefault: String get() = "best"
+    override val videoSortPrefKey: String get() = prefQualityKey
+    override val videoSortPrefDefault: String get() = prefQualityDefault
     override val prefQualityValues = arrayOf("best", "1080p", "720p", "480p", "360p")
     override val prefQualityEntries = arrayOf("Maior disponível", "1080p", "720p", "480p", "360p")
     override fun headersBuilder() = super.headersBuilder().set("Referer", "$baseUrl/")

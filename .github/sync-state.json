@@ -6,14 +6,6 @@
   "base_sha": "e2f8e9f581c0eceb53d4498bcf290d2540c96a52",
   "sync_status": "VALIDATED",
   "blocked_candidate": null,
-  "publication_block": {
-    "code_sha": "1e45aacd0be476e3caa42b776a69f525cd899abc",
-    "local_head": "1e45aacd0be476e3caa42b776a69f525cd899abc",
-    "run_id": 50793944440,
-    "failure_type": "DETERMINISTIC_BUILD_FAILURE",
-    "cause": "Deterministic failure (DETERMINISTIC_COMPILATION_ERROR) in job Build extensions (1)",
-    "attempts": 1,
-    "recorded_at": "2026-12-21T11:56:22.990582+00:00"
-  },
+  "publication_block": null,
   "ptbr_upstream_updates": {}
 }

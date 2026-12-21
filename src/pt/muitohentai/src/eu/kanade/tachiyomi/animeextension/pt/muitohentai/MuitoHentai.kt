@@ -45,26 +45,20 @@ abstract class MuitoHentai : ParsedAnimeHttpSource() {
 
     // =============================== Latest ===============================
     override fun latestUpdatesRequest(page: Int) = if (page <= 1) {
-        GET("$baseUrl/ultimos-episodios-adicionados/", headers)
+        GET("$baseUrl/hentai/", headers)
     } else {
-        GET("$baseUrl/ultimos-episodios-adicionados/$page/", headers)
+        GET("$baseUrl/hentai/$page/", headers)
     }
 
-    override fun latestUpdatesSelector() = "div.animation-2 > article:contains(Episódio)"
+    override fun latestUpdatesSelector() = "div#archive-content > article.item.tvshows"
 
-    override fun latestUpdatesFromElement(element: Element) = SAnime.create().apply {
-        val href = element.selectFirst("a[href]")?.attr("href")
-            ?: error("Item recente sem link")
-        val slug = href
-            .substringAfter("/episodios/")
-            .substringBeforeLast("-episodio")
-            .trim('/')
-        url = "/info/$slug/"
-        val img = element.selectFirst("img")
-        title = img?.attr("alt")?.replace(EPISODE_SUFFIX_REGEX, "")?.trim()
-            .orEmpty()
-            .ifEmpty { element.selectFirst("span.serie")?.text()?.trim().orEmpty() }
-        thumbnail_url = img?.imageUrl()
+    override fun latestUpdatesFromElement(element: Element): SAnime {
+        val card = parseSeriesCard(element, baseUrl)
+        return SAnime.create().apply {
+            url = card.url
+            title = card.title
+            thumbnail_url = card.thumbnailUrl
+        }
     }
 
     override fun latestUpdatesNextPageSelector() = "div.paginacao > a:contains(»)"
@@ -106,7 +100,7 @@ abstract class MuitoHentai : ParsedAnimeHttpSource() {
             ?.joinToString()
         description = data?.selectFirst("div#info1 > div.wp-content > p")?.text()?.trim()
             ?: document.selectFirst("div.wp-content > p")?.text()?.trim()
-        thumbnail_url = document.selectFirst("div.sheader > div.poster > img")?.imageUrl()
+        thumbnail_url = extractDetailsPoster(document, baseUrl)
     }
 
     // ============================== Episodes ==============================
@@ -221,6 +215,12 @@ abstract class MuitoHentai : ParsedAnimeHttpSource() {
     private fun String.parseDate(): Long = runCatching { DATE_FORMATTER.parse(this)?.time }
         .getOrNull() ?: 0L
 
+    internal data class SeriesCard(
+        val url: String,
+        val title: String,
+        val thumbnailUrl: String?,
+    )
+
     internal companion object {
         private val DATE_FORMATTER by lazy {
             SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -231,6 +231,53 @@ abstract class MuitoHentai : ParsedAnimeHttpSource() {
             setOf(RegexOption.DOT_MATCHES_ALL),
         )
         private val BLOGGER_URL_FALLBACK_REGEX = Regex("""https?://[^\s"'<>\\]*googlevideo\.com/videoplayback[^\s"'<>\\]*""")
+
+        internal fun parseSeriesCard(element: Element, baseUrl: String): SeriesCard {
+            val cleanBase = baseUrl.trimEnd('/')
+            val link = element.selectFirst("div.data h3 a[href]")
+                ?: element.selectFirst("div.poster a[href]")
+                ?: element.selectFirst("a[href]")
+                ?: error("Item recente sem link")
+            val rawHref = link.absUrl("href").ifEmpty { link.attr("href") }
+            val url = if (rawHref.startsWith(cleanBase)) {
+                rawHref.removePrefix(cleanBase).ifEmpty { "/" }
+            } else {
+                rawHref.toHttpUrlOrNull()?.encodedPath ?: rawHref
+            }
+            val img = element.selectFirst("div.poster > img") ?: element.selectFirst("img")
+            val title = element.selectFirst("div.data h3 a")?.text()?.trim()
+                ?.takeIf(String::isNotEmpty)
+                ?: img?.attr("alt")?.replace(EPISODE_SUFFIX_REGEX, "")?.trim().orEmpty()
+                    .ifEmpty { link.attr("title").trim() }
+            val thumbnailUrl = img?.let {
+                it.absUrl("data-src")
+                    .ifEmpty { it.absUrl("src") }
+                    .ifEmpty { it.attr("data-src").ifEmpty { it.attr("src") } }
+                    .takeIf(String::isNotBlank)
+            }
+            return SeriesCard(url = url, title = title, thumbnailUrl = thumbnailUrl)
+        }
+
+        internal fun extractDetailsPoster(document: Document, baseUrl: String): String? {
+            val cleanBase = baseUrl.trimEnd('/')
+            val posterImg = document.selectFirst("div.sheader > div.poster > img")
+            val fromPoster = posterImg?.let {
+                it.absUrl("data-src")
+                    .ifEmpty { it.absUrl("src") }
+                    .ifEmpty { it.attr("data-src").ifEmpty { it.attr("src") } }
+                    .trim()
+            }?.takeIf(String::isNotBlank)
+            if (fromPoster != null) {
+                return if (fromPoster.startsWith("/")) "$cleanBase$fromPoster" else fromPoster
+            }
+
+            val fromOg = document.selectFirst("meta[property=\"og:image\"]")
+                ?.attr("content")?.trim()?.takeIf(String::isNotBlank)
+            if (fromOg != null) {
+                return if (fromOg.startsWith("/")) "$cleanBase$fromOg" else fromOg
+            }
+            return null
+        }
 
         internal fun extractHosters(doc: Document, baseUrl: String): List<Hoster> {
             val cleanBase = baseUrl.trimEnd('/')

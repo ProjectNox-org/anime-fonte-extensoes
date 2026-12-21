@@ -51,4 +51,49 @@ class MuitoHentaiTest {
         assertEquals("Blogger 360p", videos[1].videoTitle)
         assertTrue(videos[1].videoUrl.contains("id=1&itag=18"))
     }
+
+    @Test
+    fun `parseSeriesCard extracts official poster and info url from hentai listing`() {
+        val html = """
+            <div id="archive-content">
+              <article class="item tvshows">
+                <div class="poster">
+                  <img src="https://www.muitohentai.com/cdn/uploads/928c9e45ca9cecde71e5c5a2a2a72616.jpeg" alt="Ochiru Part Tsuma">
+                  <a href="/info/ochiru-part-tsuma/"><div class="see"></div></a>
+                </div>
+                <div class="data"><h3><a href="/info/ochiru-part-tsuma/">Ochiru Part Tsuma</a></h3></div>
+              </article>
+            </div>
+        """.trimIndent()
+        val el = Jsoup.parse(html, "https://www.muitohentai.com/hentai/").selectFirst("article.item.tvshows")!!
+        val anime = MuitoHentai.parseSeriesCard(el, "https://www.muitohentai.com")
+        assertEquals("/info/ochiru-part-tsuma/", anime.url)
+        assertEquals("Ochiru Part Tsuma", anime.title)
+        assertEquals("https://www.muitohentai.com/cdn/uploads/928c9e45ca9cecde71e5c5a2a2a72616.jpeg", anime.thumbnailUrl)
+    }
+
+    @Test
+    fun `extractDetailsPoster prefers sheader poster and og image over episode thumbnails`() {
+        val htmlWithPoster = """
+            <html><head><meta property="og:image" content="https://www.muitohentai.com/cdn/uploads/og.jpeg"></head>
+            <body>
+              <div class="sheader"><div class="poster"><img src="https://www.muitohentai.com/cdn/uploads/official.jpeg"></div></div>
+              <article class="item"><div class="poster"><img src="https://www.muitohentai.com/cdn/uploads/ep-frame.jpeg"></div></article>
+            </body></html>
+        """.trimIndent()
+        assertEquals(
+            "https://www.muitohentai.com/cdn/uploads/official.jpeg",
+            MuitoHentai.extractDetailsPoster(Jsoup.parse(htmlWithPoster), "https://www.muitohentai.com"),
+        )
+
+        val htmlOnlyEpisode = """
+            <html><body>
+              <article class="item"><div class="poster"><img src="https://www.muitohentai.com/cdn/uploads/ep-frame.jpeg"></div></article>
+            </body></html>
+        """.trimIndent()
+        assertEquals(
+            null,
+            MuitoHentai.extractDetailsPoster(Jsoup.parse(htmlOnlyEpisode), "https://www.muitohentai.com"),
+        )
+    }
 }

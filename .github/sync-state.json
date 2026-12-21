@@ -6,7 +6,16 @@
   "base_sha": "4192e3e012d9af8864308ac17de773675ed9f8d7",
   "sync_status": "VALIDATED",
   "blocked_candidate": null,
-  "publication_block": null,
+  "publication_block": {
+    "code_sha": "f9f0e0206ffa849a61b3808b14238acc43d4f118",
+    "local_head": "f9f0e0206ffa849a61b3808b14238acc43d4f118",
+    "run_id": 50714950682,
+    "failure_type": "TRANSIENT_BUILD_FAILURE",
+    "cause": "Transient network failure in job Build extensions (1)",
+    "attempts": 1,
+    "recorded_at": "2026-12-21T02:38:27.687111+00:00",
+    "next_retry_at": "2026-12-21T02:43:27.687111+00:00"
+  },
   "ptbr_upstream_updates": {
     "src/pt/smartanimes": {
       "status": "NEEDS_LIB16_PORT",

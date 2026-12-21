@@ -7,16 +7,15 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.multisrc.animestream.AnimeStream
+import keiyoushi.annotation.Source
 import keiyoushi.network.get
 import keiyoushi.utils.useAsJsoup
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 
-class AnimeIto : AnimeStream() {
-    override val lang = "pt-BR"
-    override val name = "Animeito"
-    override val baseUrl = "https://animesonline.io"
+@Source
+abstract class AnimeIto : AnimeStream() {
     override fun headersBuilder() = super.headersBuilder().add("Referer", baseUrl)
 
     // ============================ Filters =================================

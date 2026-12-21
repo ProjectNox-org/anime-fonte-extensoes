@@ -8,12 +8,12 @@
   "blocked_candidate": null,
   "publication_block": {
     "code_sha": "754f07ccebf399eb5aa22092e76da8479d420c50",
-    "local_head": "77679cfd515a016f6556444be5dae4807f420025",
+    "local_head": "ad6c072c194a2f34678bd0be666a57705d5a7ae9",
     "run_id": 50725892415,
     "failure_type": "TRANSIENT_BUILD_FAILURE",
-    "cause": "Transient CI failure persisted after 22 attempts: Transient network failure in job Build extensions (2)",
-    "attempts": 23,
-    "recorded_at": "2026-12-21T06:33:52.675970+00:00"
+    "cause": "Transient CI failure persisted after 23 attempts: Transient network failure in job Build extensions (2)",
+    "attempts": 24,
+    "recorded_at": "2026-12-21T06:40:09.344039+00:00"
   },
   "ptbr_upstream_updates": {
     "src/pt/animeq": {

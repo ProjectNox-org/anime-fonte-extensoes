@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "Startflix"
-    versionCode = 9
+    versionCode = 10
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

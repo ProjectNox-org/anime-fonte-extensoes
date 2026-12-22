@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "Gnula"
-    versionCode = 68
+    versionCode = 69
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

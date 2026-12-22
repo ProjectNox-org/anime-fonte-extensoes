@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "LACartoons"
-    versionCode = 38
+    versionCode = 39
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

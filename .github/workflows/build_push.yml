@@ -277,7 +277,9 @@ jobs:
           if [ "$BUILD_RESULT" = "success" ]; then
             EXPECTED_BUILT="$(python3 -c 'import json, os; m = json.loads(os.environ.get("MATRIX_JSON") or "{}"); print(sum(len(c.get("modules", [])) for c in m.get("chunk", [])))')"
           fi
-          ACTUAL_BUILT="$(find "$HOME/apk-artifacts" -name '*.apk' 2>/dev/null | wc -l | tr -d ' ')"
+          # move-built-apks.py already moved built APKs from ~/apk-artifacts into ${REF_NAME}/repo/apk
+          # while leaving failed-modules-*.json inside ~/apk-artifacts.
+          ACTUAL_BUILT="$(find "${REF_NAME}/repo/apk" -name '*.apk' 2>/dev/null | wc -l | tr -d ' ')"
           python3 "${REF_NAME}/.github/scripts/ci_guard.py" aggregate-and-check \
             --reports-dir "$HOME/apk-artifacts" \
             --pattern "**/failed-modules-*.json" \

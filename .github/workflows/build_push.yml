@@ -117,6 +117,7 @@ jobs:
     timeout-minutes: 30
     if: ${{ toJson(fromJson(needs.prepare.outputs.matrix).chunk) != '[]' }}
     strategy:
+      fail-fast: false
       max-parallel: 6
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
@@ -155,12 +156,17 @@ jobs:
           TMDB_API: ${{ secrets.TMDB_API }}
         run: |
           GRADLE_LOG="$(mktemp)"
+          CHUNK_NUM="${{ matrix.chunk.number }}"
+          FAILED_OUT="failed-modules-${CHUNK_NUM}.json"
           for attempt in 1 2; do
             set +e
-            ./gradlew $MODULES 2>&1 | tee "$GRADLE_LOG"
+            ./gradlew --continue $MODULES 2>&1 | tee "$GRADLE_LOG"
             RC="${PIPESTATUS[0]}"
             set -e
             if [ "$RC" -eq 0 ]; then
+              python3 .github/scripts/ci_guard.py parse-gradle \
+                --log "$GRADLE_LOG" --chunk "$CHUNK_NUM" --exit-code 0 \
+                --modules "$MODULES" --out "$FAILED_OUT"
               rm -f "$GRADLE_LOG"
               exit 0
             fi
@@ -168,8 +174,14 @@ jobs:
               echo "::warning::Transient dependency download error detected; retrying once after 15s..."
               sleep 15
             else
+              set +e
+              python3 .github/scripts/ci_guard.py parse-gradle \
+                --log "$GRADLE_LOG" --chunk "$CHUNK_NUM" --exit-code "$RC" \
+                --modules "$MODULES" --out "$FAILED_OUT"
+              GUARD_RC=$?
+              set -e
               rm -f "$GRADLE_LOG"
-              exit "$RC"
+              exit "$GUARD_RC"
             fi
           done
 
@@ -181,14 +193,19 @@ jobs:
           path: |
             **/*.apk
             **/build/keiyoushi-source-info.json
+            failed-modules-*.json
           retention-days: 1
 
       - name: Clean up CI files
-        run: rm signingkey.jks
+        if: always()
+        run: rm -f signingkey.jks
 
   publish:
     name: Publish extension repo
     needs: [prepare, build]
+    permissions:
+      contents: read
+      issues: write
     if: ${{ always() && needs.prepare.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (github.repository == 'Awerkori/anime-fonte-extensoes' || github.repository == 'ProjectNox-org/anime-fonte-extensoes') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -248,11 +265,35 @@ jobs:
             echo "skip_deploy=false" >> $GITHUB_OUTPUT
           fi
 
+      - name: Evaluate CI Guard circuit breaker
+        id: ci_guard
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          MATRIX_JSON: ${{ needs.prepare.outputs.matrix }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          TOTAL_COUNT="$(jq '. | length' repo/index.min.json 2>/dev/null || echo 1)"
+          EXPECTED_BUILT=0
+          if [ "$BUILD_RESULT" = "success" ]; then
+            EXPECTED_BUILT="$(python3 -c 'import json, os; m = json.loads(os.environ.get("MATRIX_JSON") or "{}"); print(sum(len(c.get("modules", [])) for c in m.get("chunk", [])))')"
+          fi
+          ACTUAL_BUILT="$(find "$HOME/apk-artifacts" -name '*.apk' 2>/dev/null | wc -l | tr -d ' ')"
+          python3 "${REF_NAME}/.github/scripts/ci_guard.py" aggregate-and-check \
+            --reports-dir "$HOME/apk-artifacts" \
+            --pattern "**/failed-modules-*.json" \
+            --total-count "$TOTAL_COUNT" \
+            --expected-built "$EXPECTED_BUILT" \
+            --actual-built "$ACTUAL_BUILT" \
+            --max-abs 5 \
+            --max-pct 5.0 \
+            --out "$RUNNER_TEMP/ci-guard-report.json"
+
       - name: Merge repo
         if: steps.bootstrap-guard.outputs.skip_deploy != 'true'
         env:
           DELETE: ${{ needs.prepare.outputs.delete }}
           REF_NAME: ${{ github.ref_name }}
+          FAILED_MODULES_JSON: ${{ steps.ci_guard.outputs.failed_modules || '[]' }}
         run: |
           cp "${REF_NAME}/.github/repo.json.nox" repo/repo.json
           cd repo
@@ -301,4 +342,17 @@ jobs:
             echo "- **Total Extensions Deployed:** \`$TOTAL_EXTS\`" >> "$GITHUB_STEP_SUMMARY"
             echo "- **CDN Purge:** Requested" >> "$GITHUB_STEP_SUMMARY"
             echo "- **Commit:** \`$(git -C repo rev-parse --short HEAD)\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Sync deduplicated CI broken-extension issue
+        if: always() && needs.prepare.result == 'success' && steps.bootstrap-guard.outputs.skip_deploy != 'true' && steps.ci_guard.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ -f "$RUNNER_TEMP/ci-guard-report.json" ]; then
+            python3 "${REF_NAME}/.github/scripts/ci_guard.py" sync-issue \
+              --report "$RUNNER_TEMP/ci-guard-report.json" \
+              --repo-root "$REF_NAME" \
+              --shared-paths "lib,lib-multisrc,core,extensions-lib"
           fi

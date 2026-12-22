@@ -1,6 +1,7 @@
 import html
 import sys
 import json
+import os
 from pathlib import Path
 import shutil
 import re
@@ -156,6 +157,13 @@ if existing_modules is not None and len(existing_modules) > 0:
         print(f"Removing stale modules not found in source tree: {sorted(stale_modules)}")
 
 to_delete = list((set(to_delete) | stale_modules) - skipped_downgrades)
+# Preserve any module that failed isolated build in this run (never delete its last good APK/icon/index entry)
+failed_modules_raw = os.environ.get("FAILED_MODULES_JSON", "[]").strip() or "[]"
+failed_modules = {str(m) for m in json.loads(failed_modules_raw) if isinstance(m, str) and m}
+if failed_modules:
+    for mod in sorted(failed_modules):
+        print(f"PRESERVED_FAILED_MODULE={mod}")
+to_delete = [m for m in to_delete if m not in failed_modules]
 # Absolute protection: PT-BR modules are NEVER pruned or deleted from catalog
 to_delete = [m for m in to_delete if not m.startswith("pt.")]
 
@@ -197,8 +205,11 @@ for item in remote_index:
     if pkg_to_module(item["pkg"]) not in to_delete_set:
         index_by_pkg[item["pkg"]] = item
 
-# Overwrite/insert with freshly built local items
+# Overwrite/insert with freshly built local items (skipping any module explicitly marked failed)
 for item in local_index:
+    if pkg_to_module(item["pkg"]) in failed_modules:
+        print(f"SKIPPED_FAILED_MODULE_ARTIFACT={pkg_to_module(item['pkg'])}")
+        continue
     index_by_pkg[item["pkg"]] = item
 
 index = sorted(index_by_pkg.values(), key=lambda x: x["pkg"])

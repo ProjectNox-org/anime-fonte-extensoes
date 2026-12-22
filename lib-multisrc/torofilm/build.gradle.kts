@@ -10,7 +10,7 @@ dependencies {
 }
 
 yuzono {
-    baseVersionCode = 3
+    baseVersionCode = 2
     libVersion = "16"
 
     deeplink {

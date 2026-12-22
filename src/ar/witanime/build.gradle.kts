@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "WIT ANIME"
-    versionCode = 79
+    versionCode = 78
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

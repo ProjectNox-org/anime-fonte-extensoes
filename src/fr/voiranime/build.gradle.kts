@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "Voiranime"
-    versionCode = 16
+    versionCode = 17
     contentWarning = ContentWarning.MIXED
     libVersion = "16"
 

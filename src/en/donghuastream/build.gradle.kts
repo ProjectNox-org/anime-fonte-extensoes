@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "DonghuaStream"
-    versionCode = 31
+    versionCode = 30
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
     theme = "animestream"

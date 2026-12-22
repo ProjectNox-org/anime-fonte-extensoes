@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "LocoPelis"
-    versionCode = 54
+    versionCode = 55
     contentWarning = ContentWarning.NSFW
     libVersion = "16"
 

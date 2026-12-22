@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "Cinejoy"
-    versionCode = 10
+    versionCode = 11
     contentWarning = ContentWarning.MIXED
     libVersion = "16"
 

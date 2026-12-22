@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "AniBunker"
-    versionCode = 2
+    versionCode = 3
     contentWarning = ContentWarning.MIXED
     libVersion = "16"
 

@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "Docchi"
-    versionCode = 39
+    versionCode = 38
     contentWarning = ContentWarning.MIXED
     libVersion = "16"
 

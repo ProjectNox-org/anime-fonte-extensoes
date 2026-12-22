@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "AnimeXin"
-    versionCode = 33
+    versionCode = 32
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
     theme = "animestream"

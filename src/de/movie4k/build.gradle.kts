@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "Movie4k"
-    versionCode = 27
+    versionCode = 28
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

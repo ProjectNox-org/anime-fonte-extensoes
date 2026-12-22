@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "Cine24h"
-    versionCode = 39
+    versionCode = 40
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

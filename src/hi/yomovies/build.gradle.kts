@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "YoMovies"
-    versionCode = 45
+    versionCode = 46
     contentWarning = ContentWarning.MIXED
     libVersion = "16"
 

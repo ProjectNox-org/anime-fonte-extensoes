@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "Toonitalia"
-    versionCode = 47
+    versionCode = 48
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

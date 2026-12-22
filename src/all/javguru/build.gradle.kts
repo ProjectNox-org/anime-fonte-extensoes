@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "Jav Guru"
-    versionCode = 61
+    versionCode = 60
     contentWarning = ContentWarning.NSFW
     libVersion = "16"
 

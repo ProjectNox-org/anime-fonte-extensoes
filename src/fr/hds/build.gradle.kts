@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "HDS"
-    versionCode = 27
+    versionCode = 26
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
     theme = "dooplay"

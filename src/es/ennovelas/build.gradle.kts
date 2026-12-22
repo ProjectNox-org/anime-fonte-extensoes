@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "EnNovelas"
-    versionCode = 33
+    versionCode = 32
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

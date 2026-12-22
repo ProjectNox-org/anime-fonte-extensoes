@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "AsiaLiveAction"
-    versionCode = 70
+    versionCode = 69
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

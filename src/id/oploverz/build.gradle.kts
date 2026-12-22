@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "Oploverz"
-    versionCode = 39
+    versionCode = 38
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

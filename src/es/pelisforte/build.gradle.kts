@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "PelisForte"
-    versionCode = 73
+    versionCode = 72
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

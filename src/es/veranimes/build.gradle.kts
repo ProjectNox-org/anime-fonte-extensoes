@@ -6,7 +6,7 @@ plugins {
 
 yuzono {
     name = "VerAnimes"
-    versionCode = 40
+    versionCode = 39
     contentWarning = ContentWarning.SAFE
     libVersion = "16"
 

@@ -18,7 +18,7 @@ import okhttp3.OkHttpClient
 
 internal class MyEmbedExtractor(private val client: OkHttpClient, private val headers: Headers) {
     private val blogger = BloggerExtractor(client)
-    private val fireplayer = FireplayerExtractor(client)
+    private val fireplayer = FireplayerExtractor(client, headers)
 
     suspend fun videosFromUrl(frame: String): List<Video> {
         if (frame.toHttpUrlOrNull()?.host != "myembed.biz") return emptyList()
@@ -87,7 +87,19 @@ internal class MyEmbedExtractor(private val client: OkHttpClient, private val he
                             }
                         }
                         "embedplayer2.xyz" -> withContext(Dispatchers.IO) {
-                            fireplayer.videosFromUrl(option.embed, videoNameGen = { "MyEmbed - $language - $it (VIP)" })
+                            fireplayer.videosFromUrl(
+                                url = option.embed,
+                                siteUrl = "${nested.scheme}://${nested.host}/",
+                                prefix = "MyEmbed - $language - ",
+                            ).map { video ->
+                                Video(
+                                    videoUrl = video.videoUrl,
+                                    videoTitle = "${video.videoTitle} (VIP)",
+                                    headers = video.headers,
+                                    subtitleTracks = video.subtitleTracks,
+                                    audioTracks = video.audioTracks,
+                                )
+                            }
                         }
                         else -> emptyList() // Superflix currently presents a Cloudflare block, including in the browser.
                     }

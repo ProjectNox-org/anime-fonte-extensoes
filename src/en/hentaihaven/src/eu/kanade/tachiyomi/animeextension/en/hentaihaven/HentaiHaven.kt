@@ -42,9 +42,22 @@ abstract class HentaiHaven :
 
     override val supportsLatest = true
 
+    private val apiLocale get() = apiLocaleFor(lang)
+    private val sitePrefix get() = sitePrefixFor(apiLocale)
+    private val defaultSubtitleLang get() = apiLocale
+    private val acceptLanguage
+        get() = when (lang) {
+            "pt-BR" -> "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7"
+            "pt" -> "pt,pt-BR;q=0.9,en-US;q=0.8,en;q=0.7"
+            "es" -> "es,en-US;q=0.8,en;q=0.7"
+            "de" -> "de,en-US;q=0.8,en;q=0.7"
+            "ru" -> "ru,en-US;q=0.8,en;q=0.7"
+            else -> "en-US,en;q=0.9"
+        }
+
     override fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder = addInterceptor { chain ->
         val request = chain.request().newBuilder()
-            .header("Accept-Language", "en-US,en;q=0.9")
+            .header("Accept-Language", acceptLanguage)
             .build()
         chain.proceed(request)
     }
@@ -65,9 +78,9 @@ abstract class HentaiHaven :
 
     override suspend fun getPopularAnime(page: Int): AnimesPage {
         fetchFilters()
-        val url = if (page > 1) "$baseUrl/browse/trending/page/$page/" else "$baseUrl/browse/trending/"
+        val url = if (page > 1) "$baseUrl$sitePrefix/browse/trending/page/$page/" else "$baseUrl$sitePrefix/browse/trending/"
         val document = client.get(url).useAsJsoup()
-        val animes = document.select(ANIME_LIST_SELECTOR)
+        val animes = document.select("a[href^='$sitePrefix/watch/']:has(img)")
             .mapNotNull(::animeFromElement)
             .distinctBy { it.url }
         val hasNextPage = document.selectFirst(NEXT_PAGE_SELECTOR) != null
@@ -78,7 +91,9 @@ abstract class HentaiHaven :
         val img = element.selectFirst("img") ?: return null
         val name = img.attr("alt").takeIf { it.isNotBlank() } ?: return null
         return SAnime.create().apply {
-            setUrlWithoutDomain(element.absUrl("href"))
+            val path = element.absUrl("href").toHttpUrl().encodedPath
+                .replace(LOCALE_PREFIX_REGEX, "")
+            url = path.ifEmpty { "/" }
             title = name
             thumbnail_url = img.attr("abs:src").replace(" ", "%20")
         }
@@ -87,7 +102,7 @@ abstract class HentaiHaven :
     // =============================== Latest ===============================
 
     override suspend fun getLatestUpdates(page: Int): AnimesPage {
-        val url = if (page > 1) "$baseUrl/watch/page/$page/" else "$baseUrl/watch/?sort=latest"
+        val url = if (page > 1) "$baseUrl$sitePrefix/watch/page/$page/" else "$baseUrl$sitePrefix/watch/?sort=latest"
         return client.get(url).extractNextJs<CatalogueDto> {
             it is JsonObject && "data" in it && "totalPages" in it
         }?.toAnimesPage(page) ?: AnimesPage(emptyList(), false)
@@ -104,7 +119,7 @@ abstract class HentaiHaven :
         val url = "$baseUrl/api/manga/".toHttpUrl().newBuilder()
             .addQueryParameter("per_page", "24")
             .addQueryParameter("live", "1")
-            .addQueryParameter("locale", "en")
+            .addQueryParameter("locale", apiLocale)
             .addQueryParameter("orderby", sort?.orderby ?: "date")
             .addQueryParameter("order", sort?.order ?: "desc")
             .apply {
@@ -121,9 +136,7 @@ abstract class HentaiHaven :
 
     // ============================== Details ===============================
 
-    override fun getAnimeUrl(anime: SAnime): String = baseUrl + anime.url
-        .replace(EPISODE_SUFFIX_REGEX, "")
-        .trimEnd('/') + "/"
+    override fun getAnimeUrl(anime: SAnime): String = baseUrl + localizedPath(anime.url, apiLocale)
 
     override suspend fun fetchAnimeUpdate(
         anime: SAnime,
@@ -150,19 +163,20 @@ abstract class HentaiHaven :
                 .selectFirst("div[data-watch-primary] div[class*=\"aspect-[2/3]\"] img")
                 ?.attr("abs:src")?.takeIf { it.isNotBlank() }
             description = document.selectFirst("div[data-watch-primary] p.line-clamp-2")?.text()
-            genre = rowLinks(document, "Genres").joinToString().takeIf { it.isNotBlank() }
-            author = rowLinks(document, "Studio").joinToString().takeIf { it.isNotBlank() }
-            artist = rowLinks(document, "Artist").joinToString().takeIf { it.isNotBlank() }
+            genre = rowLinks(document, "Genres", "Gêneros", "Géneros", "Kategorien", "Жанры").joinToString().takeIf { it.isNotBlank() }
+            author = rowLinks(document, "Studio", "Estúdio", "Estudio", "Студия").joinToString().takeIf { it.isNotBlank() }
+            artist = rowLinks(document, "Artist", "Artista", "Künstler", "Художник").joinToString().takeIf { it.isNotBlank() }
             status = SAnime.UNKNOWN
             initialized = true
         }
     }
 
-    private fun rowLinks(doc: Document, label: String): List<String> = doc.select("div[data-watch-primary] span:matchesOwn(^$label$)")
-        .flatMap { it.parent()?.select("a[href]").orEmpty() }
-        .map { it.text() }
-        .filter { it.isNotEmpty() }
-        .distinct()
+    private fun rowLinks(doc: Document, vararg labels: String): List<String> = labels.flatMap { label ->
+        doc.select("div[data-watch-primary] span:matchesOwn(^$label$)")
+            .flatMap { it.parent()?.select("a[href]").orEmpty() }
+            .map { it.text() }
+            .filter { it.isNotEmpty() }
+    }.distinct()
 
     // ============================== Episodes ==============================
 
@@ -186,9 +200,10 @@ abstract class HentaiHaven :
 
                 SEpisode.create().apply {
                     setUrlWithoutDomain(href)
+                    val epLabel = episodeLabelFor(apiLocale)
                     name = el.selectFirst("p.font-bold")?.text()?.takeIf { it.isNotEmpty() }
-                        ?: number?.let { "Episode ${it.toString().removeSuffix(".0")}" }
-                        ?: "Episode ${slug.replaceFirstChar(Char::uppercase)}"
+                        ?: number?.let { "$epLabel ${it.toString().removeSuffix(".0")}" }
+                        ?: "$epLabel ${slug.replaceFirstChar(Char::uppercase)}"
                     episode_number = when {
                         number == null -> -1f
                         hasSuffix -> number + 0.5f
@@ -231,7 +246,8 @@ abstract class HentaiHaven :
         val episodeUrl = hoster.internalData.substringAfter(DATA_SEPARATOR)
 
         val preferred = preferences.qualityPref
-        return extractor.extractOctopusStream(playlistUrl, episodeUrl)
+        val preferredSub = preferences.getString(PREF_SUBTITLE_KEY, defaultSubtitleLang) ?: defaultSubtitleLang
+        return extractor.extractOctopusStream(playlistUrl, episodeUrl, preferredSub)
             .sortedWith(
                 compareByDescending<Video> { it.videoTitle.contains(preferred) }
                     .thenByDescending { it.videoTitle.filter(Char::isDigit).toIntOrNull() ?: 0 },
@@ -257,7 +273,7 @@ abstract class HentaiHaven :
         if (!filterFetchStarted.compareAndSet(false, true)) return
         scope.launch {
             filterOptions = runCatching {
-                client.get("$baseUrl/search/").extractNextJs<FilterOptionsDto> {
+                client.get("$baseUrl$sitePrefix/search/").extractNextJs<FilterOptionsDto> {
                     it is JsonObject && "genres" in it && "authors" in it && "years" in it
                 }
             }.getOrNull()
@@ -270,12 +286,27 @@ abstract class HentaiHaven :
     private val SharedPreferences.qualityPref by preferences.delegate(PREF_QUALITY_KEY, PREF_QUALITY_DEFAULT)
 
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
+        val (qualityTitle, subtitleTitle) = when (apiLocale) {
+            "pt" -> "Qualidade de vídeo preferida" to "Idioma preferido das legendas"
+            "es" -> "Calidad de vídeo preferida" to "Idioma preferido de subtítulos"
+            "de" -> "Bevorzugte Videoqualität" to "Bevorzugte Untertitelsprache"
+            "ru" -> "Предпочитаемое качество видео" to "Предпочитаемый язык субтитров"
+            else -> "Preferred video quality" to "Preferred subtitle language"
+        }
         screen.addListPreference(
             key = PREF_QUALITY_KEY,
-            title = "Preferred video quality",
+            title = qualityTitle,
             entries = QUALITY_OPTIONS,
             entryValues = QUALITY_OPTIONS,
             default = PREF_QUALITY_DEFAULT,
+            summary = "%s",
+        )
+        screen.addListPreference(
+            key = PREF_SUBTITLE_KEY,
+            title = subtitleTitle,
+            entries = SUBTITLE_PREF_LABELS,
+            entryValues = SUBTITLE_PREF_VALUES,
+            default = defaultSubtitleLang,
             summary = "%s",
         )
     }
@@ -298,9 +329,52 @@ abstract class HentaiHaven :
         private const val PREF_QUALITY_DEFAULT = "1080p"
         private val QUALITY_OPTIONS = listOf("1080p", "720p", "360p")
 
-        private const val ANIME_LIST_SELECTOR = "a[href^='/watch/']:has(img)"
+        private const val PREF_SUBTITLE_KEY = "preferred_subtitle_lang"
+        private val SUBTITLE_PREF_LABELS = listOf(
+            "Português",
+            "English",
+            "Español",
+            "Français",
+            "Deutsch",
+            "Italiano",
+            "日本語",
+            "한국어",
+            "Русский",
+            "中文",
+        )
+        private val SUBTITLE_PREF_VALUES = listOf("pt", "en", "es", "fr", "de", "it", "ja", "ko", "ru", "zh")
+
+        // The site supports en, pt, es, de, and ru; /api/manga/ returns HTTP 400 for pt-BR and others.
+        internal fun apiLocaleFor(lang: String): String = when (lang) {
+            "pt", "pt-BR" -> "pt"
+            "es" -> "es"
+            "de" -> "de"
+            "ru" -> "ru"
+            else -> "en"
+        }
+
+        internal fun sitePrefixFor(apiLocale: String): String = if (apiLocale == "en") "" else "/$apiLocale"
+
+        internal fun localizedPath(rawUrl: String, apiLocale: String): String {
+            val stripped = rawUrl
+                .replace(LOCALE_PREFIX_REGEX, "")
+                .replace(EPISODE_SUFFIX_REGEX, "")
+                .trimEnd('/')
+            val normalized = if (stripped.startsWith('/')) stripped else "/$stripped"
+            return "${sitePrefixFor(apiLocale)}$normalized/"
+        }
+
+        internal fun episodeLabelFor(apiLocale: String): String = when (apiLocale) {
+            "pt" -> "Episódio"
+            "es" -> "Episodio"
+            "de" -> "Folge"
+            "ru" -> "Эпизод"
+            else -> "Episode"
+        }
+
         private const val NEXT_PAGE_SELECTOR =
             "nav[aria-label='Archive pages'] a[rel=next]:not([aria-disabled=true])"
+        private val LOCALE_PREFIX_REGEX = Regex("""^/(?:pt|es|de|ru)(?=/|$)""")
         private val EPISODE_NUMBER_REGEX = Regex("""^(\d+(?:\.\d+)?)(-.+)?$""")
         private val EPISODE_SUFFIX_REGEX = Regex("""/episode-[^/]+/?$""")
         private const val DATA_SEPARATOR = "\n"

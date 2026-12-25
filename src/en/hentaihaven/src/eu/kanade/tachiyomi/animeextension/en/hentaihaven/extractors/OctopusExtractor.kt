@@ -16,7 +16,11 @@ import okhttp3.OkHttpClient
  */
 class OctopusExtractor(private val client: OkHttpClient) {
 
-    suspend fun extractOctopusStream(sourceUrl: String, episodeUrl: String): List<Video> {
+    suspend fun extractOctopusStream(
+        sourceUrl: String,
+        episodeUrl: String,
+        preferredSubtitleLang: String = "en",
+    ): List<Video> {
         val masterUrl = sourceUrl.toHttpUrl().let { url ->
             if (url.pathSegments.lastOrNull() == "playlist.m3u8") {
                 url.newBuilder()
@@ -27,9 +31,9 @@ class OctopusExtractor(private val client: OkHttpClient) {
             }
         }
         val videoHeaders = buildCdnHeaders(episodeUrl)
-        val subtitles = listOfNotNull(masterUrl.resolve("s/en.vtt")?.let { Track(it.toString(), "English") })
 
         val lines = client.get(masterUrl, videoHeaders).bodyString().lines()
+        val subtitles = parseSubtitleTracks(masterUrl, lines, preferredSubtitleLang)
 
         val audioGroups = lines
             .map { it.trim() }
@@ -87,5 +91,68 @@ class OctopusExtractor(private val client: OkHttpClient) {
 
     companion object {
         private val ATTRIBUTE_REGEX = Regex("""([A-Z0-9-]+)=("[^"]*"|[^,]*)""")
+
+        private val SUBTITLE_LABELS = mapOf(
+            "pt" to "Português",
+            "en" to "English",
+            "es" to "Español",
+            "fr" to "Français",
+            "de" to "Deutsch",
+            "it" to "Italiano",
+            "ja" to "日本語",
+            "ko" to "한국어",
+            "ru" to "Русский",
+            "zh" to "中文",
+            "ar" to "العربية",
+            "id" to "Bahasa Indonesia",
+            "tr" to "Türkçe",
+            "pl" to "Polski",
+            "vi" to "Tiếng Việt",
+            "th" to "ไทย",
+            "uk" to "Українська",
+        )
+
+        internal fun parseSubtitleTracks(
+            masterUrl: HttpUrl,
+            lines: List<String>,
+            preferredLang: String = "en",
+        ): List<Track> {
+            val normalizedPref = preferredLang.lowercase().substringBefore('-').ifEmpty { "en" }
+            val secondaryPref = if (normalizedPref == "pt") "en" else "pt"
+            val parsed = lines
+                .map { it.trim() }
+                .filter { it.startsWith("#EXT-X-MEDIA:") }
+                .map { line ->
+                    ATTRIBUTE_REGEX.findAll(line.substringAfter(':'))
+                        .associate { it.groupValues[1] to it.groupValues[2].removeSurrounding("\"") }
+                }
+                .filter { it["TYPE"] == "SUBTITLES" && !it["URI"].isNullOrEmpty() }
+                .mapNotNull { attrs ->
+                    val resolvedUrl = masterUrl.resolve(attrs["URI"]!!)?.toString() ?: return@mapNotNull null
+                    val code = attrs["LANGUAGE"].orEmpty().lowercase().substringBefore('-')
+                    val label = SUBTITLE_LABELS[code] ?: attrs["NAME"].orEmpty().ifBlank { code.uppercase() }
+                    Triple(code, label, Track(resolvedUrl, label))
+                }
+                .distinctBy { it.third.url }
+
+            if (parsed.isEmpty()) {
+                return listOfNotNull(masterUrl.resolve("s/en.vtt")?.let { Track(it.toString(), "English") })
+            }
+
+            return parsed
+                .sortedWith(
+                    compareBy<Triple<String, String, Track>>(
+                        {
+                            when (it.first) {
+                                normalizedPref -> 0
+                                secondaryPref -> 1
+                                else -> 2
+                            }
+                        },
+                        { it.second },
+                    ),
+                )
+                .map { it.third }
+        }
     }
 }

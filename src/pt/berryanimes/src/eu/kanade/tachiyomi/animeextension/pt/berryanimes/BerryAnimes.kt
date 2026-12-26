@@ -20,6 +20,7 @@ import eu.kanade.tachiyomi.util.asJsoup
 import keiyoushi.annotation.Source
 import keiyoushi.utils.extractNextJs
 import keiyoushi.utils.parseAs
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -80,15 +81,46 @@ abstract class BerryAnimes :
     private fun absolute(path: String) = baseUrl.toHttpUrl().resolve(path)!!.toString()
 
     override fun animeDetailsRequest(anime: SAnime) = GET(absolute(anime.url), headers)
-    override fun animeDetailsParse(response: Response): SAnime {
-        val doc = response.asJsoup()
-        val data = doc.selectFirst("script[type=application/ld+json]")?.data()
-            ?.parseAs<StructuredData>()?.graph?.firstOrNull { it.type in listOf("TVSeries", "Movie") }
+    override fun animeDetailsParse(response: Response): SAnime = parseAnimeDetails(response.asJsoup())
+
+    override suspend fun getAnimeDetails(anime: SAnime): SAnime {
+        val doc = client.newCall(animeDetailsRequest(anime)).awaitSuccess().asJsoup()
+        val data = BerryAnimesHelper.extractStructuredMetadata(doc)
+        val detailImageUrl = data?.image?.takeIf(String::isNotBlank)?.let(::absolute)
+        val existingThumbnailUrl = anime.thumbnail_url?.takeIf(String::isNotBlank)?.let(::absolute)
+        val needsCatalogLookup = !BerryAnimesHelper.isLikelyPosterCover(existingThumbnailUrl, detailImageUrl)
+        val catalogCoverUrl = if (needsCatalogLookup) {
+            val lookupTitle = data?.name?.ifBlank { anime.title } ?: anime.title
+            fetchCatalogCoverUrl(localized(anime.url), lookupTitle)
+        } else {
+            null
+        }
+        return parseAnimeDetails(
+            doc = doc,
+            existingThumbnailUrl = existingThumbnailUrl,
+            catalogCoverUrl = catalogCoverUrl,
+            allowBannerFallback = existingThumbnailUrl.isNullOrBlank(),
+        )
+    }
+
+    internal fun parseAnimeDetails(
+        doc: Document,
+        existingThumbnailUrl: String? = null,
+        catalogCoverUrl: String? = null,
+        allowBannerFallback: Boolean = false,
+    ): SAnime {
+        val data = BerryAnimesHelper.extractStructuredMetadata(doc)
             ?: error("Detalhes Berry indisponíveis")
+        val detailImageUrl = data.image?.takeIf(String::isNotBlank)?.let(::absolute)
         return SAnime.create().apply {
             setUrlWithoutDomain(doc.location())
             title = data.name
-            thumbnail_url = data.image?.let(::absolute)
+            thumbnail_url = BerryAnimesHelper.resolveDetailThumbnailUrl(
+                existingThumbnailUrl = existingThumbnailUrl,
+                detailImageUrl = detailImageUrl,
+                catalogCoverUrl = catalogCoverUrl,
+                allowBannerFallback = allowBannerFallback,
+            )
             genre = data.genre.joinToString()
             description = buildString {
                 append(data.description.orEmpty())
@@ -106,6 +138,24 @@ abstract class BerryAnimes :
                 else -> SAnime.UNKNOWN
             }
             initialized = true
+        }
+    }
+
+    private suspend fun fetchCatalogCoverUrl(animeUrl: String, title: String): String? {
+        val query = title.trim().takeIf(String::isNotEmpty) ?: return null
+        return try {
+            val url = "$baseUrl/api/animes".toHttpUrl().newBuilder()
+                .addQueryParameter("page", "1")
+                .addQueryParameter("take", "12")
+                .addQueryParameter("locale", "pt-br")
+                .addQueryParameter("q", query)
+                .build()
+            val catalog = client.newCall(GET(url, headers)).awaitSuccess().use { it.parseAs<Catalog>() }
+            BerryAnimesHelper.findMatchingCoverUrl(catalog.items, animeUrl, query)?.let(::absolute)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
     }
 

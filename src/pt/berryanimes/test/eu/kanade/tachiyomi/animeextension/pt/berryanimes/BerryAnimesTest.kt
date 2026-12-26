@@ -682,4 +682,132 @@ class BerryAnimesTest {
         assertEquals("pt-BR", watch.player?.subtitles?.single()?.label)
         BerryAnimesHelper.checkPlaybackAuthorization(watch)
     }
+
+    // === DETAIL COVER / POSTER PRESERVATION TESTS (ISSUE #255) ===
+
+    @Test
+    fun testPreservesCatalogPosterOverSoloLevelingBanner() {
+        val catalogPoster = "https://berryanimes.com/images/S/pv-target-images/4c1923e2b6c8a373c29e86096e732747cd3553a57d08642af40bff3010858575/cover.jpg"
+        val detailBanner = "https://berryanimes.com/media/anime-artwork/banner-1796178331380-e4aa9e8a-f3ea-49f8-b7fe-dedc47205cb2.webp"
+
+        assertTrue(BerryAnimesHelper.isNonPosterArtworkUrl(detailBanner))
+        assertTrue(BerryAnimesHelper.isLikelyPosterCover(catalogPoster, detailBanner))
+        assertEquals(
+            catalogPoster,
+            BerryAnimesHelper.resolveDetailThumbnailUrl(
+                existingThumbnailUrl = catalogPoster,
+                detailImageUrl = detailBanner,
+                allowBannerFallback = false,
+            ),
+        )
+    }
+
+    @Test
+    fun testPreservesCatalogPosterOverPvBannerEpisodeThumbAndTmdbBackdrop() {
+        val poster = "https://berryanimes.com/images/S/pv-target-images/490368aa/cover.jpg"
+        val pvBanner = "https://berryanimes.com/images/S/pv-target-images/490368aa/banner.jpg"
+        val episodeThumb = "https://media-cdn.berryanimes.com/animes/solo-leveling/episodes/s01e7-5/releases/av1-v2-cmx62bj1k000159qkvsogh6b1/thumbnail.jpg"
+        val tmdbPoster = "https://image.tmdb.org/t/p/w780/xZUtYSnQ0RggHTrHcTk1fho2Ptz.jpg"
+        val tmdbBackdrop = "https://image.tmdb.org/t/p/w1280/tDM4UAaHxMrvODGIUj9ZixmyVmw.jpg"
+
+        assertTrue(BerryAnimesHelper.isNonPosterArtworkUrl(pvBanner))
+        assertTrue(BerryAnimesHelper.isNonPosterArtworkUrl(episodeThumb))
+        assertTrue(BerryAnimesHelper.isNonPosterArtworkUrl(tmdbBackdrop))
+        assertEquals(poster, BerryAnimesHelper.resolveDetailThumbnailUrl(poster, pvBanner))
+        assertEquals(poster, BerryAnimesHelper.resolveDetailThumbnailUrl(poster, episodeThumb))
+        assertEquals(tmdbPoster, BerryAnimesHelper.resolveDetailThumbnailUrl(tmdbPoster, tmdbBackdrop))
+    }
+
+    @Test
+    fun testDirectDetailsParseDerivesPvCoverOrSuppressesBannerAndEpisodeFrame() {
+        val pvBanner = "https://berryanimes.com/images/S/pv-target-images/490368aa/banner.jpg"
+        val derivedCover = "https://berryanimes.com/images/S/pv-target-images/490368aa/cover.jpg"
+        val artworkBanner = "https://berryanimes.com/media/anime-artwork/banner-1796178331380-e4aa9e8a-f3ea-49f8-b7fe-dedc47205cb2.webp"
+        val episodeFrame = "https://media-cdn.berryanimes.com/animes/attack-on-titan/episodes/s01e00/thumbnail.jpg"
+
+        assertEquals(derivedCover, BerryAnimesHelper.derivePosterFromBannerUrl(pvBanner))
+        assertNull(BerryAnimesHelper.derivePosterFromBannerUrl(artworkBanner))
+        assertNull(BerryAnimesHelper.derivePosterFromBannerUrl("https://image.tmdb.org/t/p/w1280/tDM4UAaHxMrvODGIUj9ZixmyVmw.jpg"))
+        assertEquals(derivedCover, BerryAnimesHelper.resolveDetailThumbnailUrl(null, pvBanner, allowBannerFallback = false))
+        assertNull(BerryAnimesHelper.resolveDetailThumbnailUrl(null, artworkBanner, allowBannerFallback = false))
+        assertNull(BerryAnimesHelper.resolveDetailThumbnailUrl(null, episodeFrame, allowBannerFallback = false))
+        assertEquals(artworkBanner, BerryAnimesHelper.resolveDetailThumbnailUrl(null, artworkBanner, allowBannerFallback = true))
+    }
+
+    @Test
+    fun testCatalogCoverSelfHealsPreviouslySavedBannerAndDeepLinks() {
+        val banner = "https://berryanimes.com/media/anime-artwork/banner-1796178331380-e4aa9e8a-f3ea-49f8-b7fe-dedc47205cb2.webp"
+        val soloCover = "/images/S/pv-target-images/4c1923e2b6c8a373c29e86096e732747cd3553a57d08642af40bff3010858575/cover.jpg"
+        val soloFullCover = "https://berryanimes.com$soloCover"
+        val items = listOf(
+            Card(
+                title = "Solo Leveling: Arise",
+                detailsHref = "/series/OTHER1234/solo-leveling-arise",
+                coverUrl = "/images/S/pv-target-images/0000/cover.jpg",
+            ),
+            Card(
+                title = "Solo Leveling",
+                detailsHref = "/series/GRFXB4A1T/solo-leveling",
+                coverUrl = soloCover,
+            ),
+        )
+
+        // Banner saved in library must trigger lookup and heal back to vertical poster
+        org.junit.Assert.assertFalse(BerryAnimesHelper.isLikelyPosterCover(banner, banner))
+        assertEquals(soloCover, BerryAnimesHelper.findMatchingCoverUrl(items, "/pt-br/series/GRFXB4A1T/solo-leveling", "Solo Leveling"))
+        // Slug change still matches via publicId
+        assertEquals(soloCover, BerryAnimesHelper.findMatchingCoverUrl(items, "/pt-br/series/GRFXB4A1T/renamed-slug", "Outro Título"))
+        // Unique exact title fallback when path and publicId differ
+        assertEquals(soloCover, BerryAnimesHelper.findMatchingCoverUrl(items, "/pt-br/series/UNKNOWN/foo", "Solo Leveling"))
+        // Non-poster catalog entry is ignored
+        val pollutedItems = listOf(Card("Solo Leveling", "/series/GRFXB4A1T/solo-leveling", banner))
+        assertNull(BerryAnimesHelper.findMatchingCoverUrl(pollutedItems, "/pt-br/series/GRFXB4A1T/solo-leveling", "Solo Leveling"))
+
+        assertEquals(
+            soloFullCover,
+            BerryAnimesHelper.resolveDetailThumbnailUrl(
+                existingThumbnailUrl = banner,
+                detailImageUrl = banner,
+                catalogCoverUrl = soloFullCover,
+                allowBannerFallback = false,
+            ),
+        )
+    }
+
+    @Test
+    fun testExtractSoloLevelingStructuredMetadataFromRealDetailSnippet() {
+        val soloHtml = """
+            <html>
+            <head>
+                <meta property="og:image" content="https://berryanimes.com/media/anime-artwork/banner-1796178331380-e4aa9e8a-f3ea-49f8-b7fe-dedc47205cb2.webp"/>
+                <script type="application/ld+json">
+                {
+                    "@context": "https://schema.org",
+                    "@graph": [
+                        {
+                            "@type": "TVSeries",
+                            "name": "Solo Leveling",
+                            "alternateName": "俺だけレベルアップな件",
+                            "image": "https://berryanimes.com/media/anime-artwork/banner-1796178331380-e4aa9e8a-f3ea-49f8-b7fe-dedc47205cb2.webp",
+                            "genre": ["Animation", "Action & Adventure", "Sci-Fi & Fantasy"],
+                            "contentRating": "16",
+                            "datePublished": "2024",
+                            "numberOfEpisodes": 26,
+                            "numberOfSeasons": 2
+                        }
+                    ]
+                }
+                </script>
+            </head>
+            <body></body>
+            </html>
+        """.trimIndent()
+
+        val doc = Jsoup.parse(soloHtml, "https://berryanimes.com/pt-br/series/GRFXB4A1T/solo-leveling")
+        val metadata = BerryAnimesHelper.extractStructuredMetadata(doc)
+        assertNotNull(metadata)
+        assertEquals("Solo Leveling", metadata!!.name)
+        assertTrue(BerryAnimesHelper.isNonPosterArtworkUrl(metadata.image))
+        assertNull(BerryAnimesHelper.resolveDetailThumbnailUrl(null, metadata.image, allowBannerFallback = false))
+    }
 }

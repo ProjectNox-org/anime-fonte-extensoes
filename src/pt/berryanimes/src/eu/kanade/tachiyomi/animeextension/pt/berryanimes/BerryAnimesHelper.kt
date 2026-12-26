@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.animeextension.pt.berryanimes
 
+import keiyoushi.utils.parseAs
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 
 internal data class ParsedEpisodeInfo(
     val url: String,
@@ -89,4 +91,110 @@ internal object BerryAnimesHelper {
         }
         check(watch.player != null) { "O site não disponibilizou o player para este episódio" }
     }
+
+    private val PV_BANNER_REGEX = Regex(
+        """^(.*/images/S/pv-target-images/[a-f0-9]+)/banner(\.[a-z0-9]+)(\?.*)?$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val SERIES_PUBLIC_ID_REGEX = Regex(
+        """/(?:series|movies?|animes?)/([^/?#]+)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val NON_POSTER_PATH_MARKERS = listOf(
+        "/banner.",
+        "/banner-",
+        "/episodes/",
+        "/thumbnail.",
+        "/backdrop",
+        "image.tmdb.org/t/p/w1280/",
+    )
+
+    fun isNonPosterArtworkUrl(url: String?): Boolean {
+        val value = url?.trim()?.lowercase().orEmpty()
+        if (value.isEmpty()) return true
+        return NON_POSTER_PATH_MARKERS.any { value.contains(it) }
+    }
+
+    fun isLikelyPosterCover(existingUrl: String?, detailBannerUrl: String?): Boolean {
+        val existing = existingUrl?.trim()?.takeIf(String::isNotEmpty) ?: return false
+        if (isNonPosterArtworkUrl(existing)) return false
+        val detail = detailBannerUrl?.trim()?.takeIf(String::isNotEmpty)
+        return detail == null || existing.substringBefore("?") != detail.substringBefore("?")
+    }
+
+    fun derivePosterFromBannerUrl(bannerUrl: String?): String? {
+        val value = bannerUrl?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        val match = PV_BANNER_REGEX.find(value) ?: return null
+        return "${match.groupValues[1]}/cover${match.groupValues[2]}${match.groupValues[3]}"
+    }
+
+    fun extractSeriesPublicId(pathOrUrl: String?): String? {
+        val value = pathOrUrl?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        val path = value.toHttpUrlOrNull()?.encodedPath ?: value.substringBefore("?").substringBefore("#")
+        return SERIES_PUBLIC_ID_REGEX.find(path)?.groupValues?.get(1)?.takeIf(String::isNotBlank)
+    }
+
+    private fun normalizeAnimePath(pathOrUrl: String): String {
+        val path = (pathOrUrl.toHttpUrlOrNull()?.encodedPath ?: pathOrUrl.substringBefore("?").substringBefore("#"))
+            .trim()
+            .trimEnd('/')
+        val withLeadingSlash = if (path.startsWith("/")) path else "/$path"
+        return if (withLeadingSlash.startsWith("/pt-br/", ignoreCase = true)) {
+            withLeadingSlash.lowercase()
+        } else {
+            "/pt-br${withLeadingSlash.lowercase()}"
+        }
+    }
+
+    fun findMatchingCoverUrl(items: List<Card>, animeUrl: String, title: String? = null): String? {
+        val validItems = items.filter { !isNonPosterArtworkUrl(it.coverUrl) }
+        if (validItems.isEmpty()) return null
+
+        val normalizedTarget = normalizeAnimePath(animeUrl)
+        validItems.firstOrNull { normalizeAnimePath(it.detailsHref) == normalizedTarget }
+            ?.let { return it.coverUrl }
+
+        val targetPublicId = extractSeriesPublicId(animeUrl)
+        if (targetPublicId != null) {
+            validItems.firstOrNull { extractSeriesPublicId(it.detailsHref).equals(targetPublicId, ignoreCase = true) }
+                ?.let { return it.coverUrl }
+        }
+
+        val normalizedTitle = title?.trim()?.takeIf(String::isNotEmpty)
+        if (normalizedTitle != null) {
+            val titleMatches = validItems.filter { it.title.trim().equals(normalizedTitle, ignoreCase = true) }
+            if (titleMatches.size == 1) return titleMatches.single().coverUrl
+        }
+
+        return null
+    }
+
+    fun resolveDetailThumbnailUrl(
+        existingThumbnailUrl: String?,
+        detailImageUrl: String?,
+        catalogCoverUrl: String? = null,
+        allowBannerFallback: Boolean = false,
+    ): String? {
+        val catalog = catalogCoverUrl?.trim()?.takeIf { !isNonPosterArtworkUrl(it) }
+        if (catalog != null) return catalog
+
+        if (isLikelyPosterCover(existingThumbnailUrl, detailImageUrl)) {
+            return existingThumbnailUrl!!.trim()
+        }
+
+        derivePosterFromBannerUrl(detailImageUrl)?.let { return it }
+
+        val detail = detailImageUrl?.trim()?.takeIf(String::isNotEmpty)
+        if (detail != null && !isNonPosterArtworkUrl(detail)) return detail
+
+        val existing = existingThumbnailUrl?.trim()?.takeIf(String::isNotEmpty)
+        if (existing != null) return existing
+
+        return if (allowBannerFallback) detail else null
+    }
+
+    fun extractStructuredMetadata(doc: Document): Metadata? = doc.selectFirst("script[type=application/ld+json]")?.data()
+        ?.parseAs<StructuredData>()?.graph?.firstOrNull { it.type in listOf("TVSeries", "Movie") }
 }

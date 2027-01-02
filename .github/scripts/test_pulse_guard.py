@@ -60,14 +60,15 @@ class TestPulseGuard(unittest.TestCase):
             returncode=0,
             stdout=json.dumps([
                 {"databaseId": 100, "status": "completed"},
-                {"databaseId": 101, "status": "in_progress"},
-                {"databaseId": 102, "status": "queued"},
+                {"databaseId": 998, "status": "in_progress"},  # older than current run
+                {"databaseId": 1001, "status": "in_progress"},
+                {"databaseId": 1002, "status": "queued"},
                 {"databaseId": 999, "status": "in_progress"},  # current run
             ])
         )
         res = pulse_guard.get_active_runs("sync_upstream.yml", current_run_id="999", backoff_delays=[0, 0, 0])
         self.assertEqual(res.status, "OK")
-        self.assertEqual(res.runs, [101, 102])
+        self.assertEqual(res.runs, [1001, 1002])
         self.assertEqual(res.attempts, 1)
 
     # =========================================================================
@@ -233,7 +234,7 @@ class TestPulseGuard(unittest.TestCase):
         mock_run.side_effect = [
             MagicMock(returncode=1, stderr="Temporary connection reset"),
             MagicMock(returncode=1, stderr="Rate limit"),
-            MagicMock(returncode=0, stdout=json.dumps([{"databaseId": 500, "status": "in_progress"}])),
+            MagicMock(returncode=0, stdout=json.dumps([{"databaseId": 1500, "status": "in_progress"}])),
         ]
 
         with patch("sys.stderr", new_callable=io.StringIO):
@@ -242,21 +243,24 @@ class TestPulseGuard(unittest.TestCase):
             )
 
         self.assertEqual(res.status, "OK")
-        self.assertEqual(res.runs, [500])
+        self.assertEqual(res.runs, [1500])
         self.assertEqual(res.attempts, 3)
         self.assertIsNone(res.error)
 
     # =========================================================================
     # OUTROS TESTES DE REGRESSÃO
     # =========================================================================
+    @patch("subprocess.run")
     @patch("pulse_guard.get_active_runs")
-    def test_pulse_dispatch_manual_does_not_loop(self, mock_active):
+    def test_pulse_dispatch_manual_revives_chain(self, mock_active, mock_run):
         os.environ["GITHUB_EVENT_NAME"] = "workflow_dispatch"
         os.environ["TRIGGER_SOURCE"] = "manual"
         mock_active.return_value = ActiveRunsResult(status="OK", runs=[], attempts=1, error=None)
+        mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
         args = MagicMock(
             event_name=None, trigger_source=None, current_run_id="123", repo=None,
-            workflow="sync_upstream.yml", sleep_seconds=0, no_backoff=True, ref="main"
+            workflow="sync_upstream.yml", sleep_seconds=0, no_backoff=True, ref="main",
+            only_on_changes=False,
         )
 
         with patch("sys.stdout", new_callable=io.StringIO) as mock_stdout:
@@ -265,8 +269,8 @@ class TestPulseGuard(unittest.TestCase):
 
         self.assertEqual(ret, 0)
         self.assertIn("PULSE_MODE=manual", stdout)
-        self.assertIn("NEXT_PULSE_REQUIRED=false", stdout)
-        self.assertIn("NEXT_PULSE_TRIGGER_RESULT=SKIPPED_NOT_REQUIRED", stdout)
+        self.assertIn("NEXT_PULSE_REQUIRED=true", stdout)
+        self.assertIn("NEXT_PULSE_TRIGGER_RESULT=DISPATCHED", stdout)
 
     @patch("subprocess.run")
     @patch("pulse_guard.get_active_runs")
@@ -298,10 +302,14 @@ class TestPulseGuard(unittest.TestCase):
             MagicMock(returncode=1, stderr="Fatal API err 1"),
             MagicMock(returncode=1, stderr="Fatal API err 2"),
             MagicMock(returncode=1, stderr="Fatal API err 3"),
+            MagicMock(returncode=1, stderr="Fatal API err 4"),
+            MagicMock(returncode=1, stderr="Fatal API err 5"),
+            MagicMock(returncode=1, stderr="Fatal API err 6"),
         ]
         args = MagicMock(
             event_name=None, trigger_source=None, current_run_id="123", repo=None,
-            workflow="sync_upstream.yml", sleep_seconds=0, no_backoff=True, ref="main"
+            workflow="sync_upstream.yml", sleep_seconds=0, no_backoff=True, ref="main",
+            only_on_changes=False,
         )
 
         with patch("sys.stdout", new_callable=io.StringIO) as mock_stdout:
@@ -310,7 +318,7 @@ class TestPulseGuard(unittest.TestCase):
             stdout = mock_stdout.getvalue()
 
         self.assertEqual(ret, 1)
-        self.assertIn("NEXT_PULSE_TRIGGER_ATTEMPT=3", stdout)
+        self.assertIn("NEXT_PULSE_TRIGGER_ATTEMPT=6", stdout)
         self.assertIn("NEXT_PULSE_TRIGGER_RESULT=FAILED", stdout)
 
     def test_pulse_dispatch_standby_when_no_changes(self):
